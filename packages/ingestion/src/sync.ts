@@ -2,7 +2,7 @@ import { IngestionStore } from "./store.js";
 import { NeedsAuth, type Status, type SyncSource } from "./sync-types.js";
 
 export interface SyncOptions {
-  uid: string; profile: string; status: Status; mode: "sync" | "backfill"; limit: number;
+  uid: string; profile: string; status: Status; mode: "sync" | "backfill"; limit: number; queuedJobId?: string;
 }
 
 export async function sync(store: IngestionStore, source: SyncSource, options: SyncOptions) {
@@ -55,14 +55,14 @@ export async function sync(store: IngestionStore, source: SyncSource, options: S
       }
       const state = failed.length ? "partial" : "done";
       store.progress(job_id, state, stage, completed, total, failed.length ? failed.join(",") : null);
-      return { job_id, state, completed, failed };
+      return { job_id, state, completed, failed } as const;
     } catch (error) {
       if (error instanceof NeedsAuth) {
         store.progress(job_id, "needs_auth", stage, completed, total);
-        return { job_id, state: "needs_auth", completed, failed };
+        return { job_id, state: "needs_auth", completed, failed } as const;
       }
       store.progress(job_id, "failed", stage, completed, total, error instanceof Error ? error.message : String(error));
       throw error;
     }
-  });
+  }, options.queuedJobId);
 }

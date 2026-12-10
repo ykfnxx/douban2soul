@@ -42,20 +42,24 @@ export class IngestionStore extends OfflineLibrary {
     return super.readDataset(uid);
   }
 
-  async withJob<T>(uid: string, profile: string, status: Status, run: (id: string) => Promise<T>): Promise<T> {
+  async withJob<T>(uid: string, profile: string, status: Status, run: (id: string) => Promise<T>, queuedJobId?: string): Promise<T> {
     // A separate SQLite writer lock serializes browser access across processes and
     // releases on process death. Main DB transactions can commit after every page/film.
     const lock = new DatabaseSync(this.path === ":memory:" ? ":memory:" : this.path + ".ingestion-lock");
     try {
       lock.exec("BEGIN IMMEDIATE");
-      const id = randomUUID();
+      const id = queuedJobId ?? randomUUID();
       this.transaction(() => {
         this.db.prepare(`INSERT INTO users(user_id,opencli_profile) VALUES (?,?)
           ON CONFLICT(user_id) DO UPDATE SET opencli_profile=excluded.opencli_profile`).run(uid, profile);
         this.db.prepare("INSERT OR IGNORE INTO sync_checkpoints(user_id,status) VALUES (?,?)").run(uid,status);
         this.db.prepare("UPDATE jobs SET state='interrupted' WHERE domain='ingestion' AND state='running' AND job_id NOT GLOB 'web-*'").run();
-        this.db.prepare(`INSERT INTO jobs(job_id,domain,user_id,state,stage,updated_at)
-          VALUES (?,'ingestion',?,'running','preflight',?)`).run(id, uid, new Date().toISOString());
+        if (queuedJobId) {
+          this.progress(id, "running", "preflight", 0, null);
+        } else {
+          this.db.prepare(`INSERT INTO jobs(job_id,domain,user_id,state,stage,updated_at)
+            VALUES (?,'ingestion',?,'running','preflight',?)`).run(id, uid, new Date().toISOString());
+        }
       });
       return await run(id);
     } finally {
