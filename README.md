@@ -129,7 +129,7 @@ The optional movie profile map supplies evidence-backed labels on six dimensions
 
 ### Incremental ingestion
 
-With Node 22.13+ and openCLI 1.8.6, run `pnpm build` and `pnpm adapters:install`. The installer checks the registered commands and preserves unrelated local adapters. Sign in to Douban in the Chrome profile connected to openCLI.
+With Node 22.13+ and openCLI 1.8.6, run `pnpm build` and `pnpm adapters:install`. The installer checks the registered commands and preserves unrelated local adapters. Sign in to Douban in the Chrome profile connected to openCLI. For your own collection, use the user_id from `opencli douban whoami` as `--uid` for both import and sync.
 
 ```sh
 pnpm catalog:import cache/metadata.json movies.sqlite

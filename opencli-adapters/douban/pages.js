@@ -76,3 +76,12 @@ export function extractMovie() {
 export function markBoundary(marks, sinceId, sinceDate) {
   return marks.findIndex(mark => mark.movieId === sinceId || (sinceDate && mark.myDate && mark.myDate < sinceDate));
 }
+
+export function extractSelfIdentity() {
+  const account = document.querySelector(".nav-user-account");
+  if (!account?.querySelector('a[href*="/accounts/logout"]')) return null;
+  const path = document.querySelector('#content a[href$="/collect"]')?.getAttribute("href");
+  const user_id = path?.match(/\/people\/([^/?#]+)\/collect$/)?.[1];
+  if (!user_id) throw new Error("Signed-in movie homepage has no collection link");
+  return { logged_in: true, site: "douban", user_id, name: account.querySelector(".bn-more")?.textContent.trim() ?? "" };
+}

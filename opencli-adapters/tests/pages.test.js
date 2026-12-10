@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
 import { parseHTML } from "linkedom";
-import { extractMarks, extractMovie, inspectPage, markBoundary } from "../douban/pages.js";
+import { extractMarks, extractMovie, extractSelfIdentity, inspectPage, markBoundary } from "../douban/pages.js";
 
 function evaluate(fn, html, args = [], href = "https://movie.douban.com/subject/1/") {
   const { document } = parseHTML("<html><head></head><body>" + html + "</body></html>");
@@ -55,4 +55,13 @@ test("reads tags and stops at an ID or an older day without dropping marks on th
   assert.equal(markBoundary(rows, "999"), -1);
   assert.equal(evaluate(inspectPage, "", [], "https://sec.douban.com/").auth, true);
   assert.throws(() => evaluate(extractMarks, "<p>Loading</p>", ["collect"]), /Unrecognized/);
+});
+
+test("identifies the signed-in account from its movie collection link", () => {
+  const profile = '<div id="content"><a href="/people/example/collect">看过</a></div>';
+  const account = '<div class="nav-user-account"><a class="bn-more" href="/passport/setting/">我的账号</a>' +
+    '<a href="/accounts/logout">退出</a></div>';
+  assert.equal(evaluate(extractSelfIdentity, account + profile).user_id, "example");
+  assert.equal(evaluate(extractSelfIdentity, profile), null);
+  assert.throws(() => evaluate(extractSelfIdentity, account), /no collection link/);
 });

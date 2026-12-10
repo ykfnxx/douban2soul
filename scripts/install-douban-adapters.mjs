@@ -8,7 +8,7 @@ const dir = join(homedir(), ".opencli", "clis", "douban");
 const manifest = join(dir, ".douban2soul-files");
 const previous = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
 const digest = file => createHash("sha256").update(file).digest("hex");
-const files = ["pages.js", "reader.js", "marks.js", "subject.js", "subjects-batch.js"];
+const files = ["pages.js", "reader.js", "whoami.js", "marks.js", "subject.js", "subjects-batch.js"];
 const desired = new Map(files.map(name => [
   name, readFileSync(new URL("../opencli-adapters/douban/" + name, import.meta.url)),
 ]));
@@ -27,7 +27,7 @@ for (const [name, bytes] of desired) {
   renameSync(target + ".tmp", target);
 }
 writeFileSync(manifest, JSON.stringify(Object.fromEntries([...desired].map(([name, bytes]) => [name, digest(bytes)]))));
-for (const [command, flag] of [["marks", "--since-id"], ["subjects-batch", "--ids-file"], ["subject", "--type"]]) {
+for (const [command, flag] of [["whoami", "signed-in Douban movie account"], ["marks", "--since-id"], ["subjects-batch", "--ids-file"], ["subject", "--type"]]) {
   const help = execFileSync("opencli", ["douban", command, "--help"], { encoding: "utf8" });
   if (!help.includes(flag)) throw new Error("openCLI failed to load " + command);
 }
