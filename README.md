@@ -127,6 +127,21 @@ Run `pnpm install` and `pnpm test`. To verify the two private reference exports 
 
 The optional movie profile map supplies evidence-backed labels on six dimensions. The series map associates film IDs with a franchise or an explicitly standalone project (null). The baseline test supplies its own reference map. Unmapped films contribute to the unknown project count. For fully classified filmographies, a consistent-favorite label requires at least two independent projects. Unknown L0 and project membership stay visible in the output.
 
+### Incremental ingestion
+
+With Node 22.13+ and openCLI 1.8.6, run `pnpm build` and `pnpm adapters:install`. The installer checks the registered commands and preserves unrelated local adapters. Sign in to Douban in the Chrome profile connected to openCLI. For your own collection, use the user_id from `opencli douban whoami` as `--uid` for both import and sync.
+
+```sh
+pnpm catalog:import cache/metadata.json movies.sqlite
+pnpm ingest import --db movies.sqlite --uid example --file marks.json
+pnpm ingest sync --db movies.sqlite --uid example --profile default --limit 8
+pnpm ingest backfill --db movies.sqlite --uid example --limit 8
+```
+
+Sync reads the chosen mark status (default `collect`) until the previous successful head, then backfills up to the given number of incomplete movies (0 means all). The first online sync establishes its own head. Later runs also refresh the boundary mark. For a complete offline export, pass its latest known movie ID as `import --head ID` to start the first online sync incrementally. Reimports preserve any existing checkpoint. On `needs_auth` (exit 77), finish signing in or completing verification in Chrome and rerun. Completed pages and movies have already committed. A cache-only backfill performs no openCLI calls. Store the DB and its lock file together on a local disk.
+
+The adapter also accepts `opencli douban marks --since-id ID`, `--since-date YYYY-MM-DD`, and `--start-offset N`. `opencli douban subjects-batch --ids-file FILE --window background --site-session persistent --keep-tab true` emits one NDJSON result per ID. Unavailable subjects remain in the backfill queue. The sync only discovers marks up to its saved head; reimport a full export to refresh older edits.
+
 ### Jev analysis and report evaluation
 
 `analyze(dataset, catalog, store, decision, llm)` classifies supplied film facts and review text, computes the deterministic snapshot and makes one structured synthesis request. It verifies referenced metrics and watched IDs, filters recommendations against the unseen catalog and grades each insight against its cited evidence. The returned run includes the dataset and pipeline versions, provider mode, usage and source evidence. Movies without a synopsis, on-page comments or awards stay unclassified. A changed fact set or comment invalidates its own cache entry.

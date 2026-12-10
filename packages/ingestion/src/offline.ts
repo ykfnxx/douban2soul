@@ -50,32 +50,34 @@ export class OfflineLibrary extends CatalogCache implements DatasetReader {
   }
 
   importMarks(uid: string, marks: z.infer<typeof ExportMark>[]) {
-    return this.transaction(() => {
-      this.db.prepare("INSERT OR IGNORE INTO users(user_id) VALUES (?)").run(uid);
-      const previous = this.db.prepare("SELECT facts FROM user_records WHERE user_id=? AND movie_id=?");
-      const upsert = this.db.prepare(`INSERT INTO user_records VALUES (?,?,?,?,?)
-        ON CONFLICT(user_id,movie_id) DO UPDATE SET facts=excluded.facts,updated_at=excluded.updated_at
-        WHERE user_records.facts<>excluded.facts`);
-      let changed = 0;
-      const now = new Date().toISOString();
-      for (const m of marks) {
-        const old = previous.get(uid, m.movieId);
-        const prior = old ? (JSON.parse(String(old.facts)) as UserRecord) : undefined;
-        const comment = m.myComment || null;
-        const facts = JSON.stringify({
-          my_rating: m.myRating,
-          my_comment: comment,
-          my_long_review: m.myLongReview === undefined ? (prior?.my_long_review ?? null) : m.myLongReview,
-          my_tags: m.myTags ?? prior?.my_tags ?? [],
-          my_status: m.myStatus,
-          my_date: m.myDate || null,
-          comment_hash: comment ? createHash("sha256").update(comment).digest("hex") : null,
-        });
-        changed += Number(upsert.run(uid, m.movieId, facts, now, now).changes);
-      }
-      if (changed) this.db.prepare("UPDATE users SET dataset_version=dataset_version+1 WHERE user_id=?").run(uid);
-      return changed;
-    });
+    return this.transaction(() => this.saveMarks(uid, marks));
+  }
+
+  protected saveMarks(uid: string, marks: readonly z.infer<typeof ExportMark>[]) {
+    this.db.prepare("INSERT OR IGNORE INTO users(user_id) VALUES (?)").run(uid);
+    const previous = this.db.prepare("SELECT facts FROM user_records WHERE user_id=? AND movie_id=?");
+    const upsert = this.db.prepare(`INSERT INTO user_records VALUES (?,?,?,?,?)
+      ON CONFLICT(user_id,movie_id) DO UPDATE SET facts=excluded.facts,updated_at=excluded.updated_at
+      WHERE user_records.facts<>excluded.facts`);
+    let changed = 0;
+    const now = new Date().toISOString();
+    for (const m of marks) {
+      const old = previous.get(uid, m.movieId);
+      const prior = old ? (JSON.parse(String(old.facts)) as UserRecord) : undefined;
+      const comment = m.myComment || null;
+      const facts = JSON.stringify({
+        my_rating: m.myRating,
+        my_comment: comment,
+        my_long_review: m.myLongReview === undefined ? (prior?.my_long_review ?? null) : m.myLongReview,
+        my_tags: m.myTags ?? prior?.my_tags ?? [],
+        my_status: m.myStatus,
+        my_date: m.myDate || null,
+        comment_hash: comment ? createHash("sha256").update(comment).digest("hex") : null,
+      });
+      changed += Number(upsert.run(uid, m.movieId, facts, now, now).changes);
+    }
+    if (changed) this.db.prepare("UPDATE users SET dataset_version=dataset_version+1 WHERE user_id=?").run(uid);
+    return changed;
   }
 
   importMovies(patches: MoviePatch[]) {

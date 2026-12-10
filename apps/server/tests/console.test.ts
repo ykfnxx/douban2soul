@@ -1,3 +1,4 @@
+import { IngestionStore } from "@douban2soul/ingestion";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -143,4 +144,31 @@ test("serializes the ingestion runner while profiling completes independently, a
   runtime = new Runtime(path, providers({}));
   app = api(runtime);
   assert.match(await (await app.request("/api/jobs/" + second.job_id + "/events")).text(), /"state":"needs_auth"/);
+});
+
+test("a CLI sync preserves an active web import and a web-imported long review", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "console-cli-"));
+  const path = join(dir, "shared.sqlite");
+  const runtime = new Runtime(path, providers({}));
+  const cli = new IngestionStore(path);
+  t.after(() => { cli.close(); runtime.close(); rmSync(dir, { recursive: true, force: true }); });
+  const record = { movieId: "1", myStatus: "collect" as const, myRating: 8 as const, myDate: null, myComment: "Short" };
+  runtime.library.importMarks("viewer", [{ ...record, myLongReview: "Full review" }]);
+  const before = runtime.library.readDataset("viewer");
+  assert.equal(cli.importRecords("viewer", [record], "1"), 0);
+  assert.deepEqual(cli.readDataset("viewer"), before);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const web = runtime.jobs.submit("viewer", "ingestion", "import_records", () => pending);
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    await cli.withJob("viewer", "default", "collect", async id => {
+      assert.equal(runtime.jobs.get(web.job_id)?.state, "running");
+      cli.progress(id, "done", "backfill", 0, 0);
+    });
+  } finally {
+    release();
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(runtime.jobs.get(web.job_id)?.state, "done");
 });

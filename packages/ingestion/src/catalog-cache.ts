@@ -82,19 +82,23 @@ export class CatalogCache {
     return this.read(movieId)?.item;
   }
 
+  getIfComplete(movieId: string, requirements: Requirements): MovieCatalogItem | undefined {
+    const cached = this.read(movieId);
+    if (cached && cached.item.schema_ver >= requirements.schema_ver
+      && (requirements.fields ?? []).every(field => field in cached.data.fields)
+      && (requirements.credit_roles ?? []).every(role => cached.data.credit_roles.includes(role))) {
+      return cached.item;
+    }
+    return undefined;
+  }
+
   async getOrFetch(
     movieId: string,
     requirements: Requirements,
     fetch: (movieId: string) => Promise<MoviePatch | null>,
   ): Promise<MovieCatalogItem | undefined> {
-    const cached = this.read(movieId);
-    if (
-      cached && cached.item.schema_ver >= requirements.schema_ver
-      && (requirements.fields ?? []).every((field) => field in cached.data.fields)
-      && (requirements.credit_roles ?? []).every((role) => cached.data.credit_roles.includes(role))
-    ) {
-      return cached.item;
-    }
+    const cached = this.getIfComplete(movieId, requirements);
+    if (cached) return cached;
 
     const patch = await fetch(movieId);
     if (patch === null) {
