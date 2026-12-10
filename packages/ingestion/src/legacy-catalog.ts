@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DoubanId } from "../contracts/catalog.js";
+import { DoubanId } from "@douban2soul/contracts";
 import type { MoviePatch } from "./catalog-cache.js";
 
 const LegacyFilm = z.object({

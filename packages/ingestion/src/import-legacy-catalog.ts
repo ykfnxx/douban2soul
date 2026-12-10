@@ -4,7 +4,7 @@ import { parseLegacyCatalog } from "./legacy-catalog.js";
 
 const [source, destination] = process.argv.slice(2);
 if (!source || !destination) {
-  throw new Error("Usage: npm run catalog:import -- <legacy JSON> <SQLite file>");
+  throw new Error("Usage: pnpm catalog:import <legacy JSON> <SQLite file>");
 }
 
 const movies = parseLegacyCatalog(JSON.parse(readFileSync(source, "utf-8")));

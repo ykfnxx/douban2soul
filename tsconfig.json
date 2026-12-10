@@ -3,9 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "strict": true,
-    "rootDir": ".",
-    "outDir": "dist",
     "noEmitOnError": true
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "files": []
 }

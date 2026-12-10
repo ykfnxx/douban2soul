@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { MovieCatalogItem } from "../src/contracts/catalog.js";
-import { CatalogCache } from "../src/ingestion/catalog-cache.js";
-import { parseLegacyCatalog } from "../src/ingestion/legacy-catalog.js";
+import { MovieCatalogItem } from "@douban2soul/contracts";
+import { CatalogCache } from "../src/catalog-cache.js";
+import { parseLegacyCatalog } from "../src/legacy-catalog.js";
 
 const legacyFilms = parseLegacyCatalog({
   "100": {
@@ -107,6 +107,29 @@ test("keeps two people with the same name separate and shares a stable ID across
   ]);
   assert.deepEqual(catalog.get("100")?.credits.map(({ person_id, name }) => [person_id, name]), [
     ["12", "Lin"], ["11", "Lin A"],
+  ]);
+});
+
+test("promotes a legacy credit when its ID arrives and keeps same-name credits in other films provisional", async (t) => {
+  const catalog = openCatalog(t);
+  const [first] = legacyFilms;
+  catalog.seed([first, { ...first, movie_id: "200" }]);
+
+  const enriched = await catalog.getOrFetch("100", { schema_ver: 2 }, async (movieId) => ({
+    movie_id: movieId, schema_ver: 2, fields: {},
+    credits: { director: [{ person_id: "11", name: "Ｌｉｎ", billing_order: null }] },
+  }));
+  assert.deepEqual(enriched?.credits.filter(({ role }) => role === "director"), [
+    { person_id: "11", name: "Ｌｉｎ", role: "director", billing_order: 1 },
+  ]);
+  assert.equal(catalog.get("200")?.credits.find(({ role }) => role === "director")?.person_id, null);
+
+  const refreshed = await catalog.getOrFetch("100", { schema_ver: 3 }, async (movieId) => ({
+    movie_id: movieId, schema_ver: 3, fields: {},
+    credits: { director: [{ person_id: null, name: "Lin", billing_order: null }] },
+  }));
+  assert.deepEqual(refreshed?.credits.filter(({ role }) => role === "director"), [
+    { person_id: "11", name: "Lin", role: "director", billing_order: 1 },
   ]);
 });
 

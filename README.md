@@ -53,9 +53,9 @@ uv run douban2soul --provider openai --data your-data.json
 Use Node.js 22.13 or later to import an existing movie metadata cache into SQLite.
 
 ```bash
-npm ci
-npm test
-npm run catalog:import -- cache/metadata.json cache/catalog.sqlite
+pnpm install --frozen-lockfile
+pnpm test
+pnpm catalog:import cache/metadata.json cache/catalog.sqlite
 ```
 
 The importer also accepts `cache/metadata_cache.json`. It inserts missing movies on each run

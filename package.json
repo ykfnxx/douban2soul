@@ -3,16 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
-    "build": "tsc",
-    "test": "npm run build && node --test dist/tests/*.test.js",
-    "catalog:import": "node dist/src/ingestion/import-legacy-catalog.js"
-  },
-  "dependencies": {
-    "zod": "^4.0.0"
+    "build": "pnpm -r build",
+    "test": "pnpm build && pnpm --filter @douban2soul/ingestion test",
+    "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -4,7 +4,7 @@ import {
   type MovieCatalogItem,
   type MovieFields,
   type PersonCredit,
-} from "../contracts/catalog.js";
+} from "@douban2soul/contracts";
 
 type Credit = Omit<PersonCredit, "role">;
 
@@ -33,6 +33,10 @@ type MovieRow = {
   schema_ver: number;
   updated_at: string;
 };
+
+function normalizedName(name: string): string {
+  return name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+}
 
 export class CatalogCache {
   private readonly db: DatabaseSync;
@@ -63,6 +67,8 @@ export class CatalogCache {
         billing_order INTEGER,
         PRIMARY KEY (movie_id, role, person_key)
       ) STRICT;
+
+      CREATE INDEX IF NOT EXISTS movie_credits_person_key ON movie_credits(person_key);
     `);
   }
 
@@ -183,12 +189,18 @@ export class CatalogCache {
     for (const role of updatedRoles) {
       const credits = patch.credits?.[role];
       if (credits?.length) {
-        this.replaceCredits(patch.movie_id, role, credits);
+        const previous = existing?.item.credits.filter((credit) => credit.role === role) ?? [];
+        this.replaceCredits(patch.movie_id, role, credits, previous);
       }
     }
   }
 
-  private replaceCredits(movieId: string, role: CreditRole, credits: readonly Credit[]): void {
+  private replaceCredits(
+    movieId: string,
+    role: CreditRole,
+    credits: readonly Credit[],
+    previous: readonly Credit[],
+  ): void {
     this.db.prepare("DELETE FROM movie_credits WHERE movie_id = ? AND role = ?").run(movieId, role);
     const savePerson = this.db.prepare(`
       INSERT INTO people (person_key, celebrity_id, name) VALUES (?, ?, ?)
@@ -199,10 +211,36 @@ export class CatalogCache {
       ON CONFLICT (movie_id, role, person_key) DO NOTHING
     `);
     for (const credit of credits) {
-      const name = credit.name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
-      const key = credit.person_id === null ? `name:${name}` : `douban:${credit.person_id}`;
-      savePerson.run(key, credit.person_id, credit.name);
-      saveCredit.run(movieId, key, role, credit.billing_order);
+      const name = normalizedName(credit.name);
+      let known = credit.person_id === null ? undefined : previous.find((person) =>
+        person.person_id === credit.person_id,
+      );
+      // Resolve a name match only within the same movie and role, and only when it is unique.
+      if (
+        !known && previous.length
+        && credits.filter((person) => normalizedName(person.name) === name).length === 1
+      ) {
+        const matches = previous.filter((person) => normalizedName(person.name) === name);
+        if (matches.length === 1 && (credit.person_id === null || matches[0].person_id === null)) {
+          known = matches[0];
+        }
+      }
+      const personId = credit.person_id ?? known?.person_id ?? null;
+      const key = personId === null ? `name:${name}` : `douban:${personId}`;
+      savePerson.run(key, personId, credit.name);
+      saveCredit.run(movieId, key, role, credit.billing_order ?? known?.billing_order ?? null);
+    }
+
+    const provisional = previous.filter((credit) => credit.person_id === null);
+    if (provisional.length) {
+      const deleteOrphan = this.db.prepare(`
+        DELETE FROM people WHERE person_key = ? AND NOT EXISTS (
+          SELECT 1 FROM movie_credits WHERE movie_credits.person_key = people.person_key
+        )
+      `);
+      for (const credit of provisional) {
+        deleteOrphan.run(`name:${normalizedName(credit.name)}`);
+      }
     }
   }
 
