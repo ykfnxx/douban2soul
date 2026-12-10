@@ -2,18 +2,18 @@ import { z } from "zod";
 import { DoubanId } from "./catalog.js";
 
 export const Essence = z.object({
-  production: z.enum(["arthouse", "auteur_blockbuster", "genre_film", "franchise_sequel", "independent_cult"]),
-  narrative: z.enum(["linear_plot", "nonlinear_puzzle", "character_study", "poetic", "experimental"]),
-  tone: z.enum(["epic", "restrained_realism", "dark_satire", "warm", "suspenseful", "light_entertainment"]),
+  production: z.enum(["arthouse", "auteur_blockbuster", "genre_film", "franchise_sequel", "independent_cult", "unclear"]),
+  narrative: z.enum(["linear_plot", "nonlinear_puzzle", "character_study", "poetic", "experimental", "unclear"]),
+  tone: z.enum(["epic", "restrained_realism", "dark_satire", "warm", "suspenseful", "light_entertainment", "unclear"]),
   expression: z.object({
-    themes: z.array(z.string().trim().min(1)).min(1),
-    restraint: z.enum(["restrained", "explicit", "didactic"]),
+    themes: z.array(z.string().trim().min(1)),
+    restraint: z.enum(["restrained", "explicit", "didactic", "unclear"]),
   }),
   pacing: z.object({
-    tempo: z.enum(["slow", "steady", "brisk"]),
-    information_density: z.enum(["low", "medium", "high"]),
+    tempo: z.enum(["slow", "steady", "brisk", "unclear"]),
+    information_density: z.enum(["low", "medium", "high", "unclear"]),
   }),
-  ending: z.enum(["uplifting", "bittersweet", "open", "tragic"]),
+  ending: z.enum(["uplifting", "bittersweet", "open", "tragic", "unclear"]),
 });
 export const MovieEssenceProfile = Essence.extend({
   movie_id: DoubanId,

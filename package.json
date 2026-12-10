@@ -11,7 +11,8 @@
     "build": "pnpm -r build",
     "test": "pnpm build && pnpm -r --if-present test",
     "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js",
-    "test:baselines": "node packages/profiling/tests/baselines.mjs"
+    "test:baselines": "node packages/profiling/tests/baselines.mjs",
+    "profile:exports": "node scripts/profile-exports.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

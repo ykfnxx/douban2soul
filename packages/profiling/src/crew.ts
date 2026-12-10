@@ -1,4 +1,4 @@
-import type { CrewPreference, CrewTrack, PersonCredit, StatsSnapshot } from "@douban2soul/contracts";
+import type { CrewPreference, CrewTrack, MovieCatalogItem, PersonCredit, StatsSnapshot } from "@douban2soul/contracts";
 import type { SeriesCatalog } from "./index.js";
 import { lift, mean, score, tagCounts, type Observation } from "./statistics.js";
 
@@ -6,7 +6,7 @@ function normalizedName(name: string): string {
   return name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function personKey(person: PersonCredit): string {
+export function personKey(person: Pick<PersonCredit, "person_id" | "name">): string {
   return person.person_id ?? "name:" + normalizedName(person.name);
 }
 
@@ -67,55 +67,59 @@ function summarize(entry: Entry, globalGap: number, projects: SeriesCatalog): Cr
   };
 }
 
+export function creditedPeople(movie: MovieCatalogItem) {
+  const credits = movie.credits;
+  const directors = credits.filter(c => c.role === "director");
+  // Old catalogs carry names only. Resolve an absent ID locally if that name has one known ID.
+  const identities = new Map<string, Set<string>>();
+  for (const c of credits) {
+    if (c.person_id === null) continue;
+    const ids = identities.get(normalizedName(c.name)) ?? new Set<string>();
+    ids.add(c.person_id);
+    identities.set(normalizedName(c.name), ids);
+  }
+  const key = (c: PersonCredit) => {
+    const ids = identities.get(normalizedName(c.name));
+    return c.person_id === null && ids?.size === 1 ? [...ids][0] : personKey(c);
+  };
+  const seen = new Set<string>();
+  const people: { person: PersonCredit; key: string; track: CrewTrack }[] = [];
+  for (const credit of credits) {
+    let track: CrewTrack;
+    if (credit.role === "cast") {
+      if (credit.billing_order === null || credit.billing_order < 1 || credit.billing_order > 3) continue;
+      track = movie.genres.includes("动画") || movie.genres.includes("Animation") ? "voice" : "lead";
+    } else if (credit.role === "writer") {
+      track = directors.some(d => key(d) === key(credit)) ? "writer_director" : "writer";
+    } else track = "director";
+    const creditKey = key(credit);
+    const entryKey = JSON.stringify([creditKey, track]);
+    if (seen.has(entryKey)) continue;
+    seen.add(entryKey);
+    const person = credit.person_id === null && !creditKey.startsWith("name:") ? { ...credit, person_id: creditKey } : credit;
+    people.push({ person, key: creditKey, track });
+  }
+  return people;
+}
+
 export function crewStats(rows: Observation[], globalGap: number, projects: SeriesCatalog):
   Pick<StatsSnapshot, "crew" | "partnerships"> {
   const entries = new Map<string, Entry>();
   const pairs = new Map<string, Partnership>();
   for (const row of rows) {
-    const credits = row.movie.credits;
-    const directors = credits.filter(c => c.role === "director");
-    // Old catalogs carry names only. Resolve an absent ID locally if that name has one known ID.
-    const identities = new Map<string, Set<string>>();
-    for (const c of credits) {
-      if (c.person_id === null) continue;
-      const ids = identities.get(normalizedName(c.name)) ?? new Set<string>();
-      ids.add(c.person_id);
-      identities.set(normalizedName(c.name), ids);
-    }
-    const key = (c: PersonCredit) => {
-      const ids = identities.get(normalizedName(c.name));
-      return c.person_id === null && ids?.size === 1 ? [...ids][0] : personKey(c);
-    };
-    const seen = new Set<string>();
-    const seenPairs = new Set<string>();
-    for (const credit of credits) {
-      let track: CrewTrack;
-      if (credit.role === "cast") {
-        if (credit.billing_order === null || credit.billing_order < 1 || credit.billing_order > 3) continue;
-        track = row.movie.genres.includes("动画") || row.movie.genres.includes("Animation") ? "voice" : "lead";
-      } else if (credit.role === "writer") {
-        track = directors.some(d => key(d) === key(credit)) ? "writer_director" : "writer";
-      } else track = "director";
-      const creditKey = key(credit);
+    const people = creditedPeople(row.movie);
+    const directors = people.filter(p => p.track === "director");
+    for (const { person, key: creditKey, track } of people) {
       const entryKey = JSON.stringify([creditKey, track]);
-      if (seen.has(entryKey)) continue;
-      seen.add(entryKey);
-      const person = credit.person_id === null && !creditKey.startsWith("name:") ? { ...credit, person_id: creditKey } : credit;
       const entry = entries.get(entryKey) ?? { person, track, rows: [] };
-      if (!entry.person.person_id && credit.person_id) entry.person = credit;
       entry.rows.push(row);
       entries.set(entryKey, entry);
       if (track === "director") continue;
       const role = track === "writer_director" ? "writer" : track;
-      for (const director of directors) {
-        const directorKey = key(director);
+      for (const { person: director, key: directorKey } of directors) {
         if (directorKey === creditKey) continue;
         const pairKey = JSON.stringify([directorKey, creditKey, role]);
-        if (seenPairs.has(pairKey)) continue;
-        seenPairs.add(pairKey);
-        const pair = pairs.get(pairKey) ?? { directorKey, partnerKey: creditKey, director, partner: credit, role, rows: [] };
-        if (!pair.director.person_id && director.person_id) pair.director = director;
-        if (!pair.partner.person_id && credit.person_id) pair.partner = credit;
+        const pair = pairs.get(pairKey) ?? { directorKey, partnerKey: creditKey, director, partner: person, role, rows: [] };
         pair.rows.push(row);
         pairs.set(pairKey, pair);
       }

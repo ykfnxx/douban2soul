@@ -126,3 +126,19 @@ Run `pnpm install` and `pnpm test`. To verify the two private reference exports 
 `analyzeUser(reader, userId, { movie_profiles, series })` reads a single dataset version. Personal rating distributions include all rated watched films. Comparisons use only positive public scores with at least 100 votes. Each film counts once per group. `raw_gap` is the personal minus public score, `raw_lift` subtracts the user's global gap, and `shrunk_lift` discounts small samples (10 prior observations for film attributes, 5 for credits).
 
 The optional movie profile map supplies evidence-backed labels on six dimensions. The series map associates film IDs with a franchise or an explicitly standalone project (null). The baseline test supplies its own reference map. Unmapped films contribute to the unknown project count. For fully classified filmographies, a consistent-favorite label requires at least two independent projects. Unknown L0 and project membership stay visible in the output.
+
+### Jev analysis and report evaluation
+
+`analyze(dataset, catalog, store, decision, llm)` classifies supplied film facts and review text, computes the deterministic snapshot and makes one structured synthesis request. It verifies referenced metrics and watched IDs, filters recommendations against the unseen catalog and grades each insight against its cited evidence. The returned run includes the dataset and pipeline versions, provider mode, usage and source evidence. Movies without a synopsis, on-page comments or awards stay unclassified. A changed fact set or comment invalidates its own cache entry.
+
+The export runner exercises both reference users with one local SQLite archive. Choose a new output directory for each blind worksheet. The separate private key file contains the predictions and matching key for scoring.
+
+```sh
+pnpm build
+pnpm profile:exports run --mode mock --data /path/to/exports --db runs.sqlite --out private/eval-1
+pnpm profile:exports grade --key private/eval-1/private-key.json --judgments private/judgments.json
+```
+
+Reports default to Simplified Chinese. Select English with `--language en` or pass `{ language: "en" }` to `analyze`. The synthesis request includes full personal reviews, review-signal counts and representative films with compact attributes. The archived run and individual card checks retain the original movie evidence.
+
+For live evaluation select `--mode live`, configure `TYPESAFE_API_KEY` for the official SDK and `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for an OpenAI-compatible chat completions service. Pass the applicable `--usd-per-million-input` to estimate Jev input cost. Mock decisions have separate cache keys and cannot pass the live quality gate. Reviewers match the two anonymized reports, annotate the sampled 40 films and 40 Chinese reviews, and provide card feedback using the exported `Judgments` schema. Missing annotations or feedback leave those measurements pending.
