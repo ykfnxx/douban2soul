@@ -1,0 +1,18 @@
+{
+  "name": "@douban2soul/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test dist/tests/*.test.js"
+  },
+  "dependencies": {
+    "@douban2soul/contracts": "workspace:*",
+    "@douban2soul/ingestion": "workspace:*",
+    "@douban2soul/profiling": "workspace:*",
+    "hono": "^4.12.0",
+    "@hono/node-server": "^1.19.0",
+    "zod": "^4.6.7"
+  }
+}

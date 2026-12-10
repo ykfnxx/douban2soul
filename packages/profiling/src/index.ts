@@ -79,3 +79,4 @@ export * from "./analysis-store.js";
 export * from "./narrative.js";
 export * from "./analyze.js";
 export * from "./evaluation.js";
+export { referenceSeries } from "./series.js";

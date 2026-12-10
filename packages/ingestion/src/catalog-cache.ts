@@ -40,7 +40,7 @@ function normalizedName(name: string): string {
 }
 
 export class CatalogCache {
-  private readonly db: DatabaseSync;
+  protected readonly db: DatabaseSync;
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -160,7 +160,7 @@ export class CatalogCache {
     };
   }
 
-  private write(patch: MoviePatch): void {
+  protected write(patch: MoviePatch): void {
     const existing = this.read(patch.movie_id);
     const data = existing?.data ?? { fields: {}, credit_roles: [] };
     const currentVersion = existing?.item.schema_ver ?? 0;
@@ -247,8 +247,8 @@ export class CatalogCache {
     }
   }
 
-  private transaction<T>(run: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+  protected transaction<T>(run: () => T, readOnly = false): T {
+    this.db.exec(readOnly ? "BEGIN" : "BEGIN IMMEDIATE");
     try {
       const result = run();
       this.db.exec("COMMIT");

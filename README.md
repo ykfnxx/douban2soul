@@ -142,3 +142,11 @@ pnpm profile:exports grade --key private/eval-1/private-key.json --judgments pri
 Reports default to Simplified Chinese. Select English with `--language en` or pass `{ language: "en" }` to `analyze`. The synthesis request includes full personal reviews, review-signal counts and representative films with compact attributes. The archived run and individual card checks retain the original movie evidence.
 
 For live evaluation select `--mode live`, configure `TYPESAFE_API_KEY` for the official SDK and `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for an OpenAI-compatible chat completions service. Pass the applicable `--usd-per-million-input` to estimate Jev input cost. Mock decisions have separate cache keys and cannot pass the live quality gate. Reviewers match the two anonymized reports, annotate the sampled 40 films and 40 Chinese reviews, and provide card feedback using the exported `Judgments` schema. Missing annotations or feedback leave those measurements pending.
+
+### Local report console
+
+Run `pnpm install --frozen-lockfile && pnpm build && pnpm start` with Node 22.13+ and open `http://127.0.0.1:4173`. Set `PORT` and `D2S_DB` to select another local port or SQLite file (default `data/console.sqlite`). One service process owns a database at a time.
+
+Enter a Douban ID and open **数据同步**. Import the viewing export (legacy marks array) and the shared film catalog (legacy metadata object or a `MovieCatalogItem[]` export). Generate a report, inspect the cited films and original reviews, then compare versions. Corrected film labels apply on the next analysis for that account. Historical runs keep their original evidence. Without model configuration the console labels runs as offline simulations. The same four environment variables as the export runner enable live analysis.
+
+The two API groups are `/api/ingestion/:uid` (status, record/catalog import, sync and backfill) and `/api/profiling/:uid` (runs, comparison, card feedback and film corrections). Imports and analysis return a job with HTTP 202. Subscribe to `GET /api/jobs/:id/events` for named `progress` events. Reconnecting replays the last persisted state. The ingestion queue runs one task at a time, independently of two profiling slots. Live Douban actions require a connected `SyncRunner`; this slice exposes availability in the status response.
