@@ -4,6 +4,11 @@
 *.json
 !package.json
 !package-lock.json
+!tsconfig.json
+
+# Node dependencies and generated TypeScript output
+node_modules/
+dist/
 
 # Cache
 cache/

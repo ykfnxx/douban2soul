@@ -48,6 +48,19 @@ Or use a different LLM provider:
 uv run douban2soul --provider openai --data your-data.json
 ```
 
+## TypeScript Catalog
+
+Use Node.js 22.13 or later to import an existing movie metadata cache into SQLite.
+
+```bash
+npm ci
+npm test
+npm run catalog:import -- cache/metadata.json cache/catalog.sqlite
+```
+
+The importer also accepts `cache/metadata_cache.json`. It inserts missing movies on each run
+and preserves metadata already in SQLite. Keep the database and the source export in `cache/`.
+
 ## Output Reports
 
 After analysis completes, reports are generated in the `output/` directory:
