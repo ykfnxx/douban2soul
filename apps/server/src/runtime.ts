@@ -16,6 +16,7 @@ export type SyncRunner = (
   uid: string,
   action: "sync" | "backfill",
   progress: Progress,
+  jobId: string,
 ) => Promise<{ state: "done" | "partial" | "needs_auth"; detail?: string }>;
 export const Correction = Essence.partial()
   .strict()

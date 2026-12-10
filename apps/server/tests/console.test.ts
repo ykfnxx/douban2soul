@@ -1,4 +1,5 @@
-import { IngestionStore } from "@douban2soul/ingestion";
+import { localSyncRunner } from "../src/ingestion.js";
+import { IngestionStore, NeedsAuth, type SyncSource } from "@douban2soul/ingestion";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -171,4 +172,27 @@ test("a CLI sync preserves an active web import and a web-imported long review",
     await new Promise(resolve => setImmediate(resolve));
   }
   assert.equal(runtime.jobs.get(web.job_id)?.state, "done");
+});
+
+test("a web sync streams the ingestion job and preserves its failing stage for replay", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "console-live-sync-"));
+  const path = join(dir, "db.sqlite");
+  const source: SyncSource = {
+    async preflight() {},
+    async marks() { throw new NeedsAuth("Sign in"); },
+    async *subjects() { assert.fail("Unexpected backfill"); },
+  };
+  const runtime = new Runtime(path, providers({}), localSyncRunner(path, source));
+  t.after(() => { runtime.close(); rmSync(dir, { recursive: true, force: true }); });
+  const app = api(runtime);
+  const request = await app.request("/api/ingestion/test/sync", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+  });
+  assert.equal(request.status, 202);
+  const job = await request.json() as ConsoleJob;
+  const events = await (await app.request("/api/jobs/" + job.job_id + "/events")).text();
+  assert.match(events, /"state":"needs_auth","stage":"marks"/);
+  const jobs = runtime.jobs.recent("test");
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].job_id, job.job_id);
 });

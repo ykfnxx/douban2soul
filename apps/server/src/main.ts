@@ -3,12 +3,13 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { localSyncRunner } from "./ingestion.js";
 import { api } from "./routes.js";
 import { Runtime, providers } from "./runtime.js";
 
 const dbPath = resolve(process.env.D2S_DB ?? "data/console.sqlite");
 mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
-const runtime = new Runtime(dbPath, providers(process.env));
+const runtime = new Runtime(dbPath, providers(process.env), localSyncRunner(dbPath));
 const app = api(runtime);
 const webRoot = fileURLToPath(new URL("../../../web/dist/", import.meta.url));
 app.use("*", serveStatic({ root: webRoot }));

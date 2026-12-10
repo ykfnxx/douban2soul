@@ -4,7 +4,7 @@ import type { ConsoleJob } from "@douban2soul/contracts";
 
 export type Progress = (stage: string, completed: number, total: number | null) => void;
 type Result = { state?: "done" | "partial" | "needs_auth"; detail?: string };
-type Work = (progress: Progress) => Promise<Result | void> | Result | void;
+type Work = (progress: Progress, jobId: string) => Promise<Result | void> | Result | void;
 
 export class Jobs {
   private queues: Record<ConsoleJob["domain"], Array<() => Promise<void>>> = { ingestion: [], profiling: [] };
@@ -35,7 +35,7 @@ export class Jobs {
     const queued = this.get(id)!;
     this.queues[domain].push(async () => {
       const update = this.db.prepare(
-        "UPDATE jobs SET state=?,stage=?,completed=?,total=?,detail=?,updated_at=? WHERE job_id=?",
+        "UPDATE jobs SET state=?,stage=?,completed=?,total=?,detail=?,updated_at=? WHERE job_id=? AND state IN ('queued','running')",
       );
       let stage = initial,
         completed = 0,
@@ -55,7 +55,7 @@ export class Jobs {
       };
       try {
         save("running");
-        const result = await work(progress);
+        const result = await work(progress, id);
         save(result?.state ?? "done", result?.detail ?? null);
       } catch (err) {
         save("failed", err instanceof Error ? err.message : "Job failed");

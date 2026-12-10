@@ -63,7 +63,7 @@ export function api(runtime: Runtime) {
     const runner = runtime.syncRunner;
     if (!runner) return c.json({ error: "sync_unavailable" }, 503);
     return c.json(
-      runtime.jobs.submit(uid, "ingestion", action, (p) => runner(uid, action, p)),
+      runtime.jobs.submit(uid, "ingestion", action, (progress, id) => runner(uid, action, progress, id)),
       202,
     );
   });
