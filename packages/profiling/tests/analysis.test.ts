@@ -186,8 +186,9 @@ test("blinds two reports, samples forty films and Chinese reviews, and requires 
   const {key,worksheet}=evaluationPacket([left,right],[a,b],catalog);
   assert.equal(worksheet.movies.length,40);assert.equal(worksheet.reviews.length,40);
   assert.ok(!JSON.stringify(worksheet.reports).includes("left-account"));
-  const labels={swap:key.swap,movies:key.movies,reviews:key.reviews,generic_claims:0,judged_claims:2,feedback:["accurate"]};
+  const labels={swap:key.swap,movies:key.movies,reviews:key.reviews,generic_claims:0,judged_claims:2,feedback:["accurate","neutral"]};
   const scored=gradeEvaluation(key,labels);
+  assert.equal(scored.resonance,0.5);
   assert.equal(scored.essence_accuracy,1);
   assert.equal(scored.stance_macro_f1,1);
   assert.equal(scored.passed,false);

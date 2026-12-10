@@ -18,6 +18,7 @@ export const Essence = z.object({
 export const MovieEssenceProfile = Essence.extend({
   movie_id: DoubanId,
   profile_schema_ver: z.int().positive(),
+  corrected_fields: z.array(Essence.keyof()).optional(),
   evidence: z.array(z.string().trim().min(1)).min(1),
 });
 export type MovieEssenceProfile = z.infer<typeof MovieEssenceProfile>;

@@ -18,6 +18,7 @@ cache/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.web-lock
 __pycache__/
 *.pyc
 *.pyo

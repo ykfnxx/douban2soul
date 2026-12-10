@@ -1,20 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { z } from "zod";
-import { MovieEssenceProfile, ReviewSignal, SoulReport, StatsSnapshot } from "@douban2soul/contracts";
+import { AnalysisRun, MovieEssenceProfile, ReviewSignal } from "@douban2soul/contracts";
+
+export { AnalysisRun } from "@douban2soul/contracts";
 
 export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
-
-export const AnalysisRun = z.object({
-  id: z.uuid(), created_at: z.iso.datetime(), user_id: z.string(), dataset_version: z.int().nonnegative(),
-  pipeline_version: z.string(), mode: z.enum(["mock", "live"]), stats: StatsSnapshot, report: SoulReport,
-  movie_profiles: z.array(MovieEssenceProfile), review_signals: z.array(z.object({ movie_id: z.string(), signal: ReviewSignal })),
-  models: z.array(z.string()), usage: z.object({
-    jev_calls: z.int(), input_tokens: z.int().nullable(), output_tokens: z.int().nullable(), estimated_jev_usd: z.number().nullable(),
-    synthesis_input_tokens: z.int().nullable(), synthesis_output_tokens: z.int().nullable(), elapsed_ms: z.int(),
-  }),
-});
-export type AnalysisRun = z.infer<typeof AnalysisRun>;
 
 export class AnalysisStore {
   private db: DatabaseSync;

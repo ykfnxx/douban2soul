@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { randomInt, randomUUID } from "node:crypto";
-import { Essence, ReviewSignal, Stances, type Dataset, type MovieCatalogItem } from "@douban2soul/contracts";
+import { CardFeedback, Essence, ReviewSignal, Stances, type Dataset, type MovieCatalogItem } from "@douban2soul/contracts";
 import { z } from "zod";
 import type { AnalysisRun } from "./analysis-store.js";
 import { verifyNarrative } from "./narrative.js";
@@ -78,7 +78,7 @@ export function evaluationPacket(runs: [AnalysisRun,AnalysisRun], datasets: [Dat
 export const Judgments = z.object({
   swap: z.record(z.string(),z.string()), movies: z.record(z.string(),Essence), reviews: z.record(z.string(),ReviewSignal),
   generic_claims: z.int().nonnegative(), judged_claims: z.int().positive(),
-  feedback: z.array(z.enum(["accurate","off","neutral"])),
+  feedback: z.array(CardFeedback),
 });
 function f1(pairs: [string,string][]): number {
   const labels = [...new Set(pairs.flat())];
