@@ -35,7 +35,7 @@ function FilmFact({ fact }: { fact: string }) {
       lines = list.map((item) => {
         if (typeof item === "string") return item;
         if (item && typeof item.name === "string" && typeof item.role === "string")
-          return (item.role === "cast" ? "演员" : label(item.role)) + " · " + item.name;
+          return (item.role === "cast" ? "演员" : item.role === "writer" ? "编剧" : label(item.role)) + " · " + item.name;
         return JSON.stringify(item);
       });
   }
