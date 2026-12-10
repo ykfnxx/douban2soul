@@ -28,6 +28,22 @@ test("extracts complete movie facts and linked credits from one loaded DOM", () 
   assert.equal(fields.duration, null);
   assert.throws(() => evaluate(extractMovie, "<h1>Not found</h1>"), /Unrecognized/);
 });
+test("ignores cast controls and blank names before assigning billing order", () => {
+  const html = `<h1 property="v:itemreviewed">Example</h1>
+    <div id="info"><span><span class="pl">主演</span>: <span class="attrs">
+      <a href="/celebrity/42/">First</a>
+      <a class="more-actor" href="#cast">更多...</a>
+      <a href="javascript:;">展开</a>
+      <a href="/celebrity/43/">  </a>
+      <a href="/personage/44/">Second</a>
+      <a href="javascript:;" class="more-actor">更多...</a>
+    </span></span></div>`;
+  assert.deepEqual(evaluate(extractMovie, html).credits.cast, [
+    { person_id: "42", name: "First", billing_order: 1 },
+    { person_id: "44", name: "Second", billing_order: 2 },
+  ]);
+});
+
 test("reads tags and stops at an ID or an older day without dropping marks on the same day", () => {
   const [mark] = evaluate(extractMarks, '<div class="grid-view"><div class="item"><div class="info">' +
     '<a href="https://movie.douban.com/subject/123/"><em>Example</em></a><span class="rating4-t"></span>' +

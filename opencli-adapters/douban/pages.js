@@ -37,12 +37,18 @@ export function extractMovie() {
   if (!info || !title) throw new Error("Unrecognized movie page");
   const role = (label, selector) => {
     const heading = [...info.querySelectorAll(".pl")].find(node => text(node)?.replace(/[:：]$/, "") === label);
-    const attrs = heading?.parentElement.querySelector(".attrs");
-    const links = attrs ? [...attrs.querySelectorAll("a")] : [...info.querySelectorAll(selector)];
-    return links.map((link, index) => ({
-      person_id: link.href.match(/\/(?:celebrity|personage)\/(\d+)/)?.[1] ?? null,
-      name: text(link), billing_order: index + 1,
-    }));
+    const attrs = heading?.parentElement?.querySelector(".attrs");
+    const links = attrs ? attrs.querySelectorAll("a") : info.querySelectorAll(selector);
+    const credits = [];
+    for (const link of links) {
+      const name = text(link);
+      if (!name || link.classList.contains("more-actor") || /^\s*javascript:/i.test(link.href)) continue;
+      credits.push({
+        person_id: link.href.match(/\/(?:celebrity|personage)\/(\d+)/)?.[1] ?? null,
+        name, billing_order: credits.length + 1,
+      });
+    }
+    return credits;
   };
   const block = info.innerText ?? info.textContent;
   const countries = block.match(/制片国家\/地区\s*[:：]\s*([^\n]+)/)?.[1].split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean) ?? [];
