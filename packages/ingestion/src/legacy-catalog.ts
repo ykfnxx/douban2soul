@@ -35,7 +35,7 @@ export function parseLegacyCatalog(input: unknown): MoviePatch[] {
       fields: {
         title: movie.title,
         original_title: movie.original_title,
-        year: movie.year == null ? null : Number(movie.year),
+        year: movie.year == null ? movie.year : Number(movie.year),
         genres: movie.genre,
         countries: movie.country?.split(/[\/、,，]/).map((country) => country.trim()).filter(Boolean),
         duration: movie.duration,

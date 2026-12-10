@@ -11,6 +11,7 @@ type Credit = Omit<PersonCredit, "role">;
 export type MoviePatch = {
   movie_id: string;
   schema_ver: number;
+  // Omit unfetched fields. A null value records confirmed absence for a nullable field.
   fields: Partial<MovieFields>;
   credits?: Partial<Record<CreditRole, readonly Credit[]>>;
 };
@@ -44,6 +45,7 @@ export class CatalogCache {
   constructor(path: string) {
     this.db = new DatabaseSync(path);
     this.db.exec(`
+      PRAGMA foreign_keys = ON;
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
 
@@ -88,7 +90,7 @@ export class CatalogCache {
     const cached = this.read(movieId);
     if (
       cached && cached.item.schema_ver >= requirements.schema_ver
-      && (requirements.fields ?? []).every((field) => cached.data.fields[field] != null)
+      && (requirements.fields ?? []).every((field) => field in cached.data.fields)
       && (requirements.credit_roles ?? []).every((role) => cached.data.credit_roles.includes(role))
     ) {
       return cached.item;
@@ -164,10 +166,11 @@ export class CatalogCache {
     const currentVersion = existing?.item.schema_ver ?? 0;
     const stale = patch.schema_ver < currentVersion;
     const fields = Object.fromEntries(Object.entries(patch.fields).filter(([key, value]) => {
-      if (value == null || (typeof value === "string" && value.trim() === "")) {
+      if (value === undefined || (typeof value === "string" && value.trim() === "")) {
         return false;
       }
-      return !(key in data.fields) || (!stale && (!Array.isArray(value) || value.length > 0));
+      return !(key in data.fields)
+        || (!stale && value !== null && (!Array.isArray(value) || value.length > 0));
     }));
     data.fields = { ...data.fields, ...fields };
     const updatedRoles = CreditRole.options.filter((role) =>

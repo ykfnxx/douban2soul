@@ -97,6 +97,29 @@ test("fetches a missing role even when the version matches and caches a known em
   }), found);
 });
 
+test("fetches omitted nullable fields and caches confirmed absence", async (t) => {
+  const catalog = openCatalog(t);
+  catalog.seed(legacyFilms);
+  const requirements = { schema_ver: 1, fields: ["summary", "imdb_id"] } as const;
+  await catalog.getOrFetch("100", requirements, async (movieId) => ({
+    movie_id: movieId, schema_ver: 1, fields: { summary: undefined, imdb_id: null },
+  }));
+
+  let backfills = 0;
+  const confirmed = await catalog.getOrFetch("100", requirements, async (movieId) => {
+    backfills++;
+    return { movie_id: movieId, schema_ver: 1, fields: { summary: null, title: null } };
+  });
+  assert.equal(backfills, 1);
+  assert.equal(confirmed?.summary, null);
+  assert.equal(confirmed?.imdb_id, null);
+  assert.equal(confirmed?.title, "海岸");
+
+  assert.deepEqual(await catalog.getOrFetch("100", requirements, async () => {
+    assert.fail("Confirmed absence should satisfy the cache requirement");
+  }), confirmed);
+});
+
 test("keeps two people with the same name separate and shares a stable ID across films", async (t) => {
   const catalog = openCatalog(t);
   const first = { person_id: "11", name: "Lin", billing_order: 2 };
