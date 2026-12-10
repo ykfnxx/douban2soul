@@ -1,5 +1,19 @@
 import type { Lift, MovieCatalogItem, MovieEssenceProfile, StatsSnapshot, UserRecord } from "@douban2soul/contracts";
 
+import { regionLabels } from "./regions.js";
+
+export function movieDimensions(movie: MovieCatalogItem, profile?: MovieEssenceProfile): Record<string, string[]> {
+  const { genres, countries, year, duration } = movie;
+  const dims: Record<string, string[]> = { genre: genres, country: countries };
+  dims.region = regionLabels(countries);
+  if (year !== null) dims.decade = [Math.floor(year / 10) * 10 + "s"];
+  if (duration !== null && duration > 0) {
+    dims.duration = [duration <= 90 ? "up_to_90" : duration <= 120 ? "91_to_120" : duration <= 150 ? "121_to_150" : "over_150"];
+  }
+  if (profile) Object.assign(dims, profileTags(profile));
+  return dims;
+}
+
 export interface Observation {
   record: UserRecord;
   movie: MovieCatalogItem;
@@ -71,11 +85,12 @@ export function ratingShape(ratings: number[]): Pick<StatsSnapshot,
 }
 
 export function profileTags(p: MovieEssenceProfile): Record<string, string[]> {
-  return {
+  const tags = {
     production: [p.production], narrative: [p.narrative], tone: [p.tone],
     expression: [p.expression.restraint, ...p.expression.themes.map(t => "theme:" + t)],
     pacing: [p.pacing.tempo, "density:" + p.pacing.information_density], ending: [p.ending],
   };
+  return Object.fromEntries(Object.entries(tags).map(([key, values]) => [key, values.filter(v => v !== "unclear" && v !== "density:unclear")]));
 }
 
 export function tagCounts(rows: Observation[]): Record<string, Record<string, number>> {
@@ -83,6 +98,7 @@ export function tagCounts(rows: Observation[]): Record<string, Record<string, nu
   for (const { profile } of rows) {
     if (!profile) continue;
     for (const [dim, tags] of Object.entries(profileTags(profile))) {
+      if (!tags.length) continue;
       const bins = counts.get(dim) ?? new Map<string, number>();
       counts.set(dim, bins);
       for (const tag of new Set(tags)) bins.set(tag, (bins.get(tag) ?? 0) + 1);

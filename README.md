@@ -141,3 +141,27 @@ pnpm ingest backfill --db movies.sqlite --uid example --limit 8
 Sync reads the chosen mark status (default `collect`) until the previous successful head, then backfills up to the given number of incomplete movies (0 means all). The first online sync establishes its own head. Later runs also refresh the boundary mark. For a complete offline export, pass its latest known movie ID as `import --head ID` to start the first online sync incrementally. Reimports preserve any existing checkpoint. On `needs_auth` (exit 77), finish signing in or completing verification in Chrome and rerun. Completed pages and movies have already committed. A cache-only backfill performs no openCLI calls. Store the DB and its lock file together on a local disk.
 
 The adapter also accepts `opencli douban marks --since-id ID`, `--since-date YYYY-MM-DD`, and `--start-offset N`. `opencli douban subjects-batch --ids-file FILE --window background --site-session persistent --keep-tab true` emits one NDJSON result per ID. Unavailable subjects remain in the backfill queue. The sync only discovers marks up to its saved head; reimport a full export to refresh older edits.
+
+### Jev analysis and report evaluation
+
+`analyze(dataset, catalog, store, decision, llm)` classifies supplied film facts and review text, computes the deterministic snapshot and makes one structured synthesis request. It verifies referenced metrics and watched IDs, filters recommendations against the unseen catalog and grades each insight against its cited evidence. The returned run includes the dataset and pipeline versions, provider mode, usage and source evidence. Movies without a synopsis, on-page comments or awards stay unclassified. A changed fact set or comment invalidates its own cache entry.
+
+The export runner exercises both reference users with one local SQLite archive. Choose a new output directory for each blind worksheet. The separate private key file contains the predictions and matching key for scoring.
+
+```sh
+pnpm build
+pnpm profile:exports run --mode mock --data /path/to/exports --db runs.sqlite --out private/eval-1
+pnpm profile:exports grade --key private/eval-1/private-key.json --judgments private/judgments.json
+```
+
+Reports default to Simplified Chinese. Select English with `--language en` or pass `{ language: "en" }` to `analyze`. The synthesis request includes full personal reviews, review-signal counts and representative films with compact attributes. The archived run and individual card checks retain the original movie evidence.
+
+For live evaluation select `--mode live`, configure `TYPESAFE_API_KEY` for the official SDK and `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for an OpenAI-compatible chat completions service. Pass the applicable `--usd-per-million-input` to estimate Jev input cost. Mock decisions have separate cache keys and cannot pass the live quality gate. Reviewers match the two anonymized reports, annotate the sampled 40 films and 40 Chinese reviews, and provide card feedback using the exported `Judgments` schema. Missing annotations or feedback leave those measurements pending.
+
+### Local report console
+
+Run `pnpm install --frozen-lockfile && pnpm build && pnpm start` with Node 22.13+ and open `http://127.0.0.1:4173`. Set `PORT` and `D2S_DB` to select another local port or SQLite file (default `data/console.sqlite`). One service process owns a database at a time.
+
+Enter a Douban ID and open **数据同步**. Import the viewing export (legacy marks array) and the shared film catalog (legacy metadata object or a `MovieCatalogItem[]` export). Generate a report, inspect the cited films and original reviews, then compare versions. Corrected film labels apply on the next analysis for that account. Historical runs keep their original evidence. Without model configuration the console labels runs as offline simulations. The same four environment variables as the export runner enable live analysis.
+
+The two API groups are `/api/ingestion/:uid` (status, record/catalog import, sync and backfill) and `/api/profiling/:uid` (runs, comparison, card feedback and film corrections). Imports and analysis return a job with HTTP 202. Subscribe to `GET /api/jobs/:id/events` for named `progress` events. Reconnecting replays the last persisted state. The ingestion queue runs one task at a time, independently of two profiling slots. Live Douban actions require a connected `SyncRunner`; this slice exposes availability in the status response.

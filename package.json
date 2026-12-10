@@ -13,7 +13,9 @@
     "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js",
     "test:baselines": "node packages/profiling/tests/baselines.mjs",
     "ingest": "node packages/ingestion/dist/src/cli.js",
-    "adapters:install": "node scripts/install-douban-adapters.mjs"
+    "adapters:install": "node scripts/install-douban-adapters.mjs",
+    "profile:exports": "node scripts/profile-exports.mjs",
+    "start": "node apps/server/dist/src/main.js"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -1,10 +1,9 @@
 import { z } from "zod";
-import { DoubanId, MovieFields, PersonCredit, UserRecord } from "@douban2soul/contracts";
+import { DoubanId, MovieFields, PersonCredit } from "@douban2soul/contracts";
 
-export const Mark = z.object({
-  movieId: DoubanId, myRating: UserRecord.shape.my_rating, myStatus: UserRecord.shape.my_status,
-  myDate: z.string().nullable(), myComment: z.string().nullable(), myTags: z.array(z.string()).optional(),
-});
+import { ExportMark } from "./offline.js";
+
+export const Mark = ExportMark;
 export type Mark = z.infer<typeof Mark>;
 export type Status = Mark["myStatus"];
 export const MarkPage = z.object({

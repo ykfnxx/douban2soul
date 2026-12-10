@@ -1,25 +1,17 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { CreditRole, MovieFields, type Dataset, type DatasetReader, type UserRecord } from "@douban2soul/contracts";
-import { CatalogCache, type MoviePatch } from "./catalog-cache.js";
+import { CreditRole, MovieFields, type Dataset } from "@douban2soul/contracts";
+import type { MoviePatch } from "./catalog-cache.js";
+import { OfflineLibrary } from "./offline.js";
 import { Mark, type MarkPage, type Status } from "./sync-types.js";
 
 type Checkpoint = { head_id: string | null; pending_head: string | null; offset: number; last_id: string | null };
 const requirements = { schema_ver: 2, fields: MovieFields.keyof().options, credit_roles: CreditRole.options };
-type StoredRecord = { movie_id: string; facts: string; first_synced_at: string; updated_at: string };
 
-export class IngestionStore extends CatalogCache implements DatasetReader {
+export class IngestionStore extends OfflineLibrary {
   constructor(private readonly path: string) {
     super(path);
     this.db.exec(`
-      CREATE TABLE IF NOT EXISTS users (
-        user_id TEXT PRIMARY KEY, opencli_profile TEXT, dataset_version INTEGER NOT NULL DEFAULT 0
-      ) STRICT;
-      CREATE TABLE IF NOT EXISTS user_records (
-        user_id TEXT NOT NULL REFERENCES users, movie_id TEXT NOT NULL, facts TEXT NOT NULL CHECK(json_valid(facts)),
-        first_synced_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(user_id, movie_id)
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS records_movie ON user_records(movie_id);
       CREATE TABLE IF NOT EXISTS sync_checkpoints (
         user_id TEXT NOT NULL REFERENCES users, status TEXT NOT NULL, head_id TEXT, pending_head TEXT,
         offset INTEGER NOT NULL DEFAULT 0, last_id TEXT, last_success TEXT, PRIMARY KEY(user_id, status)
@@ -31,34 +23,9 @@ export class IngestionStore extends CatalogCache implements DatasetReader {
     `);
   }
 
-  private saveMarks(uid: string, marks: readonly Mark[]): number {
-    const previous = this.db.prepare("SELECT facts FROM user_records WHERE user_id=? AND movie_id=?");
-    const upsert = this.db.prepare(`
-      INSERT INTO user_records VALUES (?,?,?,?,?)
-      ON CONFLICT(user_id,movie_id) DO UPDATE SET facts=excluded.facts, updated_at=excluded.updated_at
-      WHERE user_records.facts <> excluded.facts
-    `);
-    const now = new Date().toISOString();
-    let changed = 0;
-    for (const mark of marks) {
-      const old = previous.get(uid, mark.movieId);
-      const prior = old ? JSON.parse(String(old.facts)) as UserRecord : undefined;
-      const comment = mark.myComment || null;
-      const facts = JSON.stringify({
-        my_rating: mark.myRating, my_comment: comment, my_long_review: prior?.my_long_review ?? null,
-        my_tags: mark.myTags ?? prior?.my_tags ?? [], my_status: mark.myStatus, my_date: mark.myDate || null,
-        comment_hash: comment ? createHash("sha256").update(comment).digest("hex") : null,
-      });
-      changed += Number(upsert.run(uid, mark.movieId, facts, now, now).changes);
-    }
-    if (changed) this.db.prepare("UPDATE users SET dataset_version=dataset_version+1 WHERE user_id=?").run(uid);
-    return changed;
-  }
-
   importRecords(uid: string, input: unknown, headId?: string): number {
     const marks = Mark.array().parse(input);
     return this.transaction(() => {
-      this.db.prepare("INSERT OR IGNORE INTO users(user_id) VALUES (?)").run(uid);
       const changed = this.saveMarks(uid, marks);
       if (headId) {
         const head = marks.find(mark => mark.movieId === headId);
@@ -70,18 +37,9 @@ export class IngestionStore extends CatalogCache implements DatasetReader {
     });
   }
 
-  readDataset(uid: string): Dataset {
-    return this.transaction(() => {
-      const user = this.db.prepare("SELECT dataset_version FROM users WHERE user_id=?").get(uid);
-      if (!user) throw new Error("Unknown dataset: " + uid);
-      const records = this.db.prepare("SELECT * FROM user_records WHERE user_id=? ORDER BY movie_id").all(uid) as StoredRecord[];
-      return { user_id: uid, dataset_version: Number(user.dataset_version),
-        rows: records.map(row => ({
-          record: { ...JSON.parse(row.facts), user_id: uid, movie_id: row.movie_id,
-            first_synced_at: row.first_synced_at, updated_at: row.updated_at },
-          movie: this.get(row.movie_id) ?? null,
-        })) };
-    }, true);
+  override readDataset(uid: string): Dataset {
+    if (!this.db.prepare("SELECT 1 FROM users WHERE user_id=?").get(uid)) throw new Error("Unknown dataset: " + uid);
+    return super.readDataset(uid);
   }
 
   async withJob<T>(uid: string, profile: string, status: Status, run: (id: string) => Promise<T>): Promise<T> {
@@ -95,7 +53,7 @@ export class IngestionStore extends CatalogCache implements DatasetReader {
         this.db.prepare(`INSERT INTO users(user_id,opencli_profile) VALUES (?,?)
           ON CONFLICT(user_id) DO UPDATE SET opencli_profile=excluded.opencli_profile`).run(uid, profile);
         this.db.prepare("INSERT OR IGNORE INTO sync_checkpoints(user_id,status) VALUES (?,?)").run(uid,status);
-        this.db.prepare("UPDATE jobs SET state='interrupted' WHERE domain='ingestion' AND state='running'").run();
+        this.db.prepare("UPDATE jobs SET state='interrupted' WHERE domain='ingestion' AND state='running' AND job_id NOT GLOB 'web-*'").run();
         this.db.prepare(`INSERT INTO jobs(job_id,domain,user_id,state,stage,updated_at)
           VALUES (?,'ingestion',?,'running','preflight',?)`).run(id, uid, new Date().toISOString());
       });
