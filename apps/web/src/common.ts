@@ -38,7 +38,7 @@ export const words: Record<string, string> = {
   confounded: "归因待辨",
   accurate: "准",
   off: "偏了",
-  mixed: "一般",
+  neutral: "一般",
   supported: "证据支持",
   weak: "证据偏弱",
   simulated: "模拟核验",

@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { StatsSnapshot, UserRecord } from "@douban2soul/contracts";
 import { CatalogCache } from "../../ingestion/dist/src/catalog-cache.js";
 import { parseLegacyCatalog } from "../../ingestion/dist/src/legacy-catalog.js";
-import { analyzeUser, referenceSeries } from "../dist/src/index.js";
+import { analyzeUser } from "../dist/src/index.js";
 
+import { referenceSeries } from "./reference-series.mjs";
 
 const dir = process.argv[2];
 if (!dir) throw new Error("Usage: pnpm test:baselines <private dataset directory>");

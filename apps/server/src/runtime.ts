@@ -57,6 +57,7 @@ export class Runtime {
       CREATE TABLE IF NOT EXISTS card_feedback (
         run_id TEXT NOT NULL REFERENCES analysis_runs,card INTEGER NOT NULL,value TEXT NOT NULL,PRIMARY KEY(run_id,card)
       ) STRICT;
+      UPDATE card_feedback SET value='neutral' WHERE value='mixed';
       CREATE TABLE IF NOT EXISTS profile_corrections (
         user_id TEXT NOT NULL REFERENCES users,movie_id TEXT NOT NULL,patch TEXT NOT NULL CHECK(json_valid(patch)),
         PRIMARY KEY(user_id,movie_id)

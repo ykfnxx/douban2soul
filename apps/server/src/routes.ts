@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { CardFeedback, ReportLanguage } from "@douban2soul/contracts";
 import { ExportMark, catalogPatches } from "@douban2soul/ingestion";
-import { analyze, referenceSeries } from "@douban2soul/profiling";
+import { analyze } from "@douban2soul/profiling";
 import { Correction, Runtime, compare } from "./runtime.js";
 
 export function api(runtime: Runtime) {
@@ -86,7 +86,7 @@ export function api(runtime: Runtime) {
           runtime.reports,
           runtime.model.decision,
           runtime.model.llm,
-          { language, series: referenceSeries, corrections: runtime.corrections(uid), progress },
+          { language, corrections: runtime.corrections(uid), progress },
         );
         return { detail: run.id };
       }),

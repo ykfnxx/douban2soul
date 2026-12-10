@@ -37,7 +37,7 @@ export const AnalysisRun = z.object({
 });
 export type AnalysisRun = z.infer<typeof AnalysisRun>;
 
-export const CardFeedback = z.enum(["accurate", "off", "mixed"]);
+export const CardFeedback = z.enum(["accurate", "off", "neutral"]);
 export type CardFeedback = z.infer<typeof CardFeedback>;
 export const JobState = z.enum(["queued", "running", "done", "needs_auth", "failed", "interrupted", "partial"]);
 export type ConsoleJob = {

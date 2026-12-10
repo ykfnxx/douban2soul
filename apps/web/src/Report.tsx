@@ -1,4 +1,4 @@
-import type { CardFeedback } from "@douban2soul/contracts";
+import { CardFeedback } from "@douban2soul/contracts";
 import { Distribution } from "./Stats";
 import { fmt, label, type Detail } from "./common";
 
@@ -60,7 +60,7 @@ export function Report({
               </p>
             )}
             <div className="feedback">
-              {(["accurate", "off", "mixed"] as CardFeedback[]).map((k) => (
+              {CardFeedback.options.map((k) => (
                 <button
                   key={k}
                   disabled={pending}
