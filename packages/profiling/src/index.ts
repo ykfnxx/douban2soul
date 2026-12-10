@@ -1,9 +1,6 @@
 import type { ContrastPair, Dataset, DatasetReader, MovieEssenceProfile, StatsSnapshot } from "@douban2soul/contracts";
 import { crewStats } from "./crew.js";
-import { referenceSeries, type SeriesCatalog } from "./series.js";
 import { correlation, lift, mean, profileTags, ratingShape, score, tagCounts, type Observation } from "./statistics.js";
-
-export { referenceSeries, type SeriesCatalog } from "./series.js";
 
 import { regionLabels } from "./regions.js";
 
@@ -25,6 +22,8 @@ function contrastSide(rows: Observation[]): ContrastPair["high"] {
     profile_n: rows.filter(row => row.profile).length, tags: tagCounts(rows),
   };
 }
+
+export type SeriesCatalog = ReadonlyMap<string, string | null>;
 
 export interface StatsInputs {
   movie_profiles?: ReadonlyMap<string, MovieEssenceProfile>;
@@ -81,7 +80,7 @@ export function computeStats(dataset: Dataset, inputs: StatsInputs = {}): StatsS
       higher: ranked.filter(row => row.gap > 0).slice(0, 10).map(asOutlier),
       lower: ranked.filter(row => row.gap < 0).reverse().slice(0, 10).map(asOutlier),
     },
-    ...crewStats(rows, globalGap ?? 0, inputs.series ?? referenceSeries),
+    ...crewStats(rows, globalGap ?? 0, inputs.series ?? new Map()),
   };
 }
 

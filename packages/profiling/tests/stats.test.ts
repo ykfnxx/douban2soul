@@ -110,3 +110,15 @@ test("classifies repeated positive, divided and negative work and leaves low evi
     { A: "consistent_favorite", B: "divided", C: "high_exposure" });
   assert.equal(computeStats(dataset([rows[0]])).crew[0].classification, null);
 });
+
+test("uses normalized local identities for writer tracks and partnership keys", () => {
+  const rows = [film(1, 10), film(2, 10), film(3, 2)];
+  for (const row of rows.slice(0, 2)) row.movie!.credits = [
+    { role: "director", person_id: null, name: "Ａ   Jo", billing_order: 1 },
+    { role: "writer", person_id: "123", name: "A Jo", billing_order: 1 },
+    { role: "cast", person_id: "456", name: "B", billing_order: 1 },
+  ];
+  const stats = computeStats(dataset(rows));
+  assert.deepEqual(stats.partnerships.map(p => [p.director_key, p.collaborator_key]), [["123", "456"]]);
+  assert.deepEqual(stats.crew.filter(c => c.person_id === "123").map(c => c.track).sort(), ["director", "writer_director"]);
+});

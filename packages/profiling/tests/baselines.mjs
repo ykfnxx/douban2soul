@@ -6,6 +6,8 @@ import { CatalogCache } from "../../ingestion/dist/src/catalog-cache.js";
 import { parseLegacyCatalog } from "../../ingestion/dist/src/legacy-catalog.js";
 import { analyzeUser } from "../dist/src/index.js";
 
+import { referenceSeries } from "./reference-series.mjs";
+
 const dir = process.argv[2];
 if (!dir) throw new Error("Usage: pnpm test:baselines <private dataset directory>");
 const read = file => JSON.parse(readFileSync(join(dir, file), "utf8"));
@@ -25,7 +27,7 @@ try {
       })) };
     },
   };
-  const s = StatsSnapshot.parse(analyzeUser(reader, "solid-yang"));
+  const s = StatsSnapshot.parse(analyzeUser(reader, "solid-yang", { series: referenceSeries }));
   assert.deepEqual([s.watched, s.rated, s.comparable, s.profile_n], [1733, 1611, 1609, 0]);
   assert.equal(s.rating_shape, "high_scores");
   assert.equal(s.pearson_r.toFixed(3), "0.796");
@@ -38,6 +40,8 @@ try {
   for (const [name, n, l] of [
     ["雷德利·斯科特", 13, "1.14"], ["克里斯托弗·诺兰", 10, "0.97"], ["王晶", 22, "-1.76"],
   ]) assert.deepEqual([crew(name, "director").n, crew(name, "director").shrunk_lift.toFixed(2)], [n, l]);
+  assert.equal(crew("雷德利·斯科特", "director").classification, "consistent_favorite");
+  assert.equal(crew("克里斯托弗·诺兰", "director").classification, "consistent_favorite");
   const h = crew("克里斯·海姆斯沃斯", "lead");
   assert.deepEqual([h.n, h.series[0].n, h.classification], [9, 7, "confounded"]);
   assert.ok(h.counterexamples.some(r => r.movie_id === "6803494" && r.rating === 10));

@@ -1,13 +1,17 @@
 import type { CrewPreference, CrewTrack, PersonCredit, StatsSnapshot } from "@douban2soul/contracts";
-import type { SeriesCatalog } from "./series.js";
+import type { SeriesCatalog } from "./index.js";
 import { lift, mean, score, tagCounts, type Observation } from "./statistics.js";
 
+function normalizedName(name: string): string {
+  return name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 function personKey(person: PersonCredit): string {
-  return person.person_id ?? "name:" + person.name.normalize("NFKC").trim().toLowerCase();
+  return person.person_id ?? "name:" + normalizedName(person.name);
 }
 
 type Entry = { person: PersonCredit; track: CrewTrack; rows: Observation[] };
-type Partnership = { director: PersonCredit; partner: PersonCredit; role: "writer" | "lead" | "voice"; rows: Observation[] };
+type Partnership = { directorKey: string; partnerKey: string; director: PersonCredit; partner: PersonCredit; role: "writer" | "lead" | "voice"; rows: Observation[] };
 
 function summarize(entry: Entry, globalGap: number, projects: SeriesCatalog): CrewPreference {
   const { person, track, rows } = entry;
@@ -51,7 +55,7 @@ function summarize(entry: Entry, globalGap: number, projects: SeriesCatalog): Cr
     if (stats.shrunk_lift <= -1 && stats.mean_rating < 6) classification = "high_exposure";
     else if (stats.rating_sd >= 2 && rows.some(r => r.rating === 10) && rows.some(r => r.rating <= 4)) {
       classification = "divided";
-    } else if (stats.shrunk_lift >= 0.5 && stats.rating_sd <= 1.5 && series.size + standalone >= 2) {
+    } else if (stats.shrunk_lift >= 0.5 && stats.rating_sd <= 1.5 && (unknown > 0 || series.size + standalone >= 2)) {
       classification = "consistent_favorite";
     }
   }
@@ -74,12 +78,12 @@ export function crewStats(rows: Observation[], globalGap: number, projects: Seri
     const identities = new Map<string, Set<string>>();
     for (const c of credits) {
       if (c.person_id === null) continue;
-      const ids = identities.get(c.name) ?? new Set<string>();
+      const ids = identities.get(normalizedName(c.name)) ?? new Set<string>();
       ids.add(c.person_id);
-      identities.set(c.name, ids);
+      identities.set(normalizedName(c.name), ids);
     }
     const key = (c: PersonCredit) => {
-      const ids = identities.get(c.name);
+      const ids = identities.get(normalizedName(c.name));
       return c.person_id === null && ids?.size === 1 ? [...ids][0] : personKey(c);
     };
     const seen = new Set<string>();
@@ -96,7 +100,8 @@ export function crewStats(rows: Observation[], globalGap: number, projects: Seri
       const entryKey = JSON.stringify([creditKey, track]);
       if (seen.has(entryKey)) continue;
       seen.add(entryKey);
-      const entry = entries.get(entryKey) ?? { person: credit, track, rows: [] };
+      const person = credit.person_id === null && !creditKey.startsWith("name:") ? { ...credit, person_id: creditKey } : credit;
+      const entry = entries.get(entryKey) ?? { person, track, rows: [] };
       if (!entry.person.person_id && credit.person_id) entry.person = credit;
       entry.rows.push(row);
       entries.set(entryKey, entry);
@@ -108,7 +113,9 @@ export function crewStats(rows: Observation[], globalGap: number, projects: Seri
         const pairKey = JSON.stringify([directorKey, creditKey, role]);
         if (seenPairs.has(pairKey)) continue;
         seenPairs.add(pairKey);
-        const pair = pairs.get(pairKey) ?? { director, partner: credit, role, rows: [] };
+        const pair = pairs.get(pairKey) ?? { directorKey, partnerKey: creditKey, director, partner: credit, role, rows: [] };
+        if (!pair.director.person_id && director.person_id) pair.director = director;
+        if (!pair.partner.person_id && credit.person_id) pair.partner = credit;
         pair.rows.push(row);
         pairs.set(pairKey, pair);
       }
@@ -121,8 +128,8 @@ export function crewStats(rows: Observation[], globalGap: number, projects: Seri
     if (pair.rows.length < 2) continue;
     const stats = lift(pair.rows, globalGap, 5);
     if (stats.mean_rating >= 8.5 && stats.shrunk_lift > 0) partnerships.push({
-      ...stats, role: pair.role, director_key: personKey(pair.director), director_name: pair.director.name,
-      collaborator_key: personKey(pair.partner), collaborator_name: pair.partner.name,
+      ...stats, role: pair.role, director_key: pair.directorKey, director_name: pair.director.name,
+      collaborator_key: pair.partnerKey, collaborator_name: pair.partner.name,
       movie_ids: pair.rows.map(row => row.movie.movie_id),
     });
   }
