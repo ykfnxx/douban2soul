@@ -87,3 +87,9 @@ export function computeStats(dataset: Dataset, inputs: StatsInputs = {}): StatsS
 export function analyzeUser(reader: DatasetReader, userId: string, inputs?: StatsInputs): StatsSnapshot {
   return computeStats(reader.readDataset(userId), inputs);
 }
+
+export * from "./decision.js";
+export * from "./analysis-store.js";
+export * from "./narrative.js";
+export * from "./analyze.js";
+export * from "./evaluation.js";
