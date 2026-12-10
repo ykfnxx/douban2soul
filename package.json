@@ -9,12 +9,15 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm build && pnpm -r --if-present test",
+    "test": "pnpm build && pnpm -r --if-present test && node --test opencli-adapters/tests/*.test.js",
     "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js",
-    "test:baselines": "node packages/profiling/tests/baselines.mjs"
+    "test:baselines": "node packages/profiling/tests/baselines.mjs",
+    "ingest": "node packages/ingestion/dist/src/cli.js",
+    "adapters:install": "node scripts/install-douban-adapters.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "linkedom": "^0.18.15",
     "typescript": "~5.9.3"
   }
 }

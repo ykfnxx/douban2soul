@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "types": "./dist/src/catalog-cache.d.ts",
-    "default": "./dist/src/catalog-cache.js"
+    "types": "./dist/src/index.d.ts",
+    "default": "./dist/src/index.js"
   },
   "scripts": {
     "build": "tsc",

@@ -40,7 +40,7 @@ function normalizedName(name: string): string {
 }
 
 export class CatalogCache {
-  private readonly db: DatabaseSync;
+  protected readonly db: DatabaseSync;
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -82,19 +82,23 @@ export class CatalogCache {
     return this.read(movieId)?.item;
   }
 
+  getIfComplete(movieId: string, requirements: Requirements): MovieCatalogItem | undefined {
+    const cached = this.read(movieId);
+    if (cached && cached.item.schema_ver >= requirements.schema_ver
+      && (requirements.fields ?? []).every(field => field in cached.data.fields)
+      && (requirements.credit_roles ?? []).every(role => cached.data.credit_roles.includes(role))) {
+      return cached.item;
+    }
+    return undefined;
+  }
+
   async getOrFetch(
     movieId: string,
     requirements: Requirements,
     fetch: (movieId: string) => Promise<MoviePatch | null>,
   ): Promise<MovieCatalogItem | undefined> {
-    const cached = this.read(movieId);
-    if (
-      cached && cached.item.schema_ver >= requirements.schema_ver
-      && (requirements.fields ?? []).every((field) => field in cached.data.fields)
-      && (requirements.credit_roles ?? []).every((role) => cached.data.credit_roles.includes(role))
-    ) {
-      return cached.item;
-    }
+    const cached = this.getIfComplete(movieId, requirements);
+    if (cached) return cached;
 
     const patch = await fetch(movieId);
     if (patch === null) {
@@ -160,7 +164,7 @@ export class CatalogCache {
     };
   }
 
-  private write(patch: MoviePatch): void {
+  protected write(patch: MoviePatch): void {
     const existing = this.read(patch.movie_id);
     const data = existing?.data ?? { fields: {}, credit_roles: [] };
     const currentVersion = existing?.item.schema_ver ?? 0;
@@ -247,8 +251,8 @@ export class CatalogCache {
     }
   }
 
-  private transaction<T>(run: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+  protected transaction<T>(run: () => T, readOnly = false): T {
+    this.db.exec(readOnly ? "BEGIN" : "BEGIN IMMEDIATE");
     try {
       const result = run();
       this.db.exec("COMMIT");
