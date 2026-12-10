@@ -500,3 +500,18 @@ blockquote {
 nav button:not([aria-current]):hover {
   border-bottom-color: transparent;
 }
+
+.raw-facts {
+  margin: 12px 0;
+}
+.fact {
+  display: grid;
+  grid-template-columns: 7em 1fr;
+  gap: 12px;
+  padding: 7px 0;
+}
+.fact dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

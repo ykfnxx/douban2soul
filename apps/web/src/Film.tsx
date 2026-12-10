@@ -2,6 +2,55 @@ import { useEffect, useRef, useState } from "react";
 import { Essence } from "@douban2soul/contracts";
 import { label, request, type Detail, type Labels } from "./common";
 
+const factNames: Record<string, string> = {
+  title: "片名",
+  original_title: "原名",
+  year: "年份",
+  genres: "类型",
+  countries: "国家 / 地区",
+  duration: "片长（分钟）",
+  credits: "演职员",
+  summary: "简介",
+  hot_comments: "热门短评",
+  awards: "奖项",
+  public_rating: "豆瓣评分",
+  vote_count: "评分人数",
+};
+
+function FilmFact({ fact }: { fact: string }) {
+  const split = fact.indexOf(": ");
+  const key = fact.slice(0, split);
+  if (split < 0 || !Object.hasOwn(factNames, key)) return <p className="evidence">{fact}</p>;
+  const value = fact.slice(split + 2);
+  let lines: string[] = [value];
+  if (["genres", "countries", "credits", "hot_comments", "awards"].includes(key)) {
+    // Older archived runs may contain plain-text evidence.
+    let list: unknown;
+    try {
+      list = JSON.parse(value);
+    } catch {
+      list = value;
+    }
+    if (Array.isArray(list))
+      lines = list.map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item.name === "string" && typeof item.role === "string")
+          return (item.role === "cast" ? "演员" : label(item.role)) + " · " + item.name;
+        return JSON.stringify(item);
+      });
+  }
+  return (
+    <div className="fact">
+      <dt>{factNames[key]}</dt>
+      <dd>
+        {lines.map((line, i) => (
+          <div key={i}>{line}</div>
+        ))}
+      </dd>
+    </div>
+  );
+}
+
 export function Film({
   id,
   detail,
@@ -69,7 +118,7 @@ export function Film({
               ["叙事", label(p.narrative)],
               ["基调", label(p.tone)],
               ["表达", [label(p.expression.restraint), ...p.expression.themes.map(label)].join(" · ")],
-              ["节奏", label(p.pacing.tempo) + " · " + label(p.pacing.information_density) + "信息密度"],
+              ["节奏", label(p.pacing.tempo) + " · 信息密度" + label(p.pacing.information_density)],
               ["结局", label(p.ending)],
             ].map(([k, v]) => (
               <div key={k}>
@@ -81,11 +130,11 @@ export function Film({
           {!!p.corrected_fields?.length && <p>本版已采用纠偏：{p.corrected_fields.map(label).join("、")}</p>}
           <details>
             <summary>查看原始依据（{p.evidence.length}）</summary>
-            {p.evidence.map((e) => (
-              <p className="evidence" key={e}>
-                {e}
-              </p>
-            ))}
+            <dl className="raw-facts">
+              {p.evidence.map((fact, index) => (
+                <FilmFact key={index} fact={fact} />
+              ))}
+            </dl>
           </details>
           {existing && <p className="muted">已保存的纠偏会用于再次生成报告。</p>}
           {!edit ? (
