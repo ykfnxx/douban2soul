@@ -8,7 +8,7 @@ This document defines the development conventions and constraints for all contri
 ## Language
 
 - **Code**: All code, comments, docstrings, variable names, and log/print messages must be in English.
-- **LLM Prompts**: Prompts sent to LLMs should be in English. When analyzing Chinese content, instruct the LLM to read Chinese input but produce English output.
+- **LLM Prompts**: Prompts sent to LLMs should be in English. The TypeScript report accepts Chinese inputs and uses the requested output language (Chinese by default). Keep legacy Python report output in English.
 - **Documentation**: All docs under `docs/` and the primary `README.md` must be in English. A Chinese translation may be maintained as `README_ZH.md`.
 - **Git**: Commit messages, branch names, and PR descriptions must be in English.
 

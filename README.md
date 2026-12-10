@@ -139,4 +139,6 @@ pnpm profile:exports run --mode mock --data /path/to/exports --db runs.sqlite --
 pnpm profile:exports grade --key private/eval-1/private-key.json --judgments private/judgments.json
 ```
 
+Reports default to Simplified Chinese. Select English with `--language en` or pass `{ language: "en" }` to `analyze`. The synthesis request includes full personal reviews, review-signal counts and representative films with compact attributes. The archived run and individual card checks retain the original movie evidence.
+
 For live evaluation select `--mode live`, configure `TYPESAFE_API_KEY` for the official SDK and `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` for an OpenAI-compatible chat completions service. Pass the applicable `--usd-per-million-input` to estimate Jev input cost. Mock decisions have separate cache keys and cannot pass the live quality gate. Reviewers match the two anonymized reports, annotate the sampled 40 films and 40 Chinese reviews, and provide card feedback using the exported `Judgments` schema. Missing annotations or feedback leave those measurements pending.

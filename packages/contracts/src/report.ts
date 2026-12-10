@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { DoubanId } from "./catalog.js";
 
+export const ReportLanguage = z.enum(["zh", "en"]);
+export type ReportLanguage = z.infer<typeof ReportLanguage>;
+
 export const Stance = z.enum(["positive", "negative", "mixed", "not_mentioned", "unclear"]);
 export const Stances = z.object({
   narrative: Stance, visuals: Stance, acting: Stance, sound: Stance, pacing: Stance, themes: Stance,

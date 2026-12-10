@@ -1,14 +1,14 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { UserRecord } from "../packages/contracts/dist/index.js";
+import { ReportLanguage, UserRecord } from "../packages/contracts/dist/index.js";
 import { CatalogCache } from "../packages/ingestion/dist/src/catalog-cache.js";
 import { parseLegacyCatalog } from "../packages/ingestion/dist/src/legacy-catalog.js";
 import { AnalysisStore, DecisionClient, analyze, auditRun, compatibleLLM, evaluationPacket,
   gradeEvaluation, jevTransport, mockSynthesis, mockTransport } from "../packages/profiling/dist/src/index.js";
 
 const { positionals: [command], values: args } = parseArgs({ allowPositionals:true, options: {
-  data:{type:"string"}, db:{type:"string"}, out:{type:"string"}, mode:{type:"string",default:"mock"},
+  language:{type:"string",default:"zh"}, data:{type:"string"}, db:{type:"string"}, out:{type:"string"}, mode:{type:"string",default:"mock"},
   "usd-per-million-input":{type:"string"}, judgments:{type:"string"}, key:{type:"string"}, users:{type:"string",default:"solid-yang,666"},
 } });
 const read = path => JSON.parse(readFileSync(path,"utf8"));
@@ -19,8 +19,9 @@ if (command === "grade") {
   if (!result.passed) process.exitCode = 1;
 } else {
   if (command !== "run" || !args.data || !args.db || !args.out || !["mock","live"].includes(args.mode)) {
-    throw new Error("Usage: profile:exports run --data DIR --db FILE --out DIR --mode mock|live");
+    throw new Error("Usage: profile:exports run --data DIR --db FILE --out DIR --mode mock|live [--language zh|en]");
   }
+  const language = ReportLanguage.parse(args.language);
   const live = args.mode === "live";
   const rate = args["usd-per-million-input"] === undefined ? undefined : Number(args["usd-per-million-input"]);
   if (rate !== undefined && (!Number.isFinite(rate) || rate < 0)) throw new Error("Invalid Jev input price");
@@ -44,7 +45,7 @@ if (command === "grade") {
     })) }));
     const runs = [];
     for (const dataset of datasets) {
-      const run = await analyze(dataset,catalog,store,client,llm,{ usdPerMillionInput: rate });
+      const run = await analyze(dataset,catalog,store,client,llm,{ usdPerMillionInput: rate, language });
       auditRun(run,dataset,catalog);
       runs.push(run);
       console.log(JSON.stringify({ user:run.user_id,mode:run.mode,run_id:run.id,watched:run.stats.watched,comparable:run.stats.comparable,

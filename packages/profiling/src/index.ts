@@ -1,20 +1,6 @@
 import type { ContrastPair, Dataset, DatasetReader, MovieEssenceProfile, StatsSnapshot } from "@douban2soul/contracts";
 import { crewStats } from "./crew.js";
-import { correlation, lift, mean, profileTags, ratingShape, score, tagCounts, type Observation } from "./statistics.js";
-
-import { regionLabels } from "./regions.js";
-
-function dimensions(row: Observation): Record<string, string[]> {
-  const { genres, countries, year, duration } = row.movie;
-  const dims: Record<string, string[]> = { genre: genres, country: countries };
-  dims.region = regionLabels(countries);
-  if (year !== null) dims.decade = [Math.floor(year / 10) * 10 + "s"];
-  if (duration !== null && duration > 0) {
-    dims.duration = [duration <= 90 ? "up_to_90" : duration <= 120 ? "91_to_120" : duration <= 150 ? "121_to_150" : "over_150"];
-  }
-  if (row.profile) Object.assign(dims, profileTags(row.profile));
-  return dims;
-}
+import { correlation, lift, mean, movieDimensions, ratingShape, score, tagCounts, type Observation } from "./statistics.js";
 
 function contrastSide(rows: Observation[]): ContrastPair["high"] {
   return {
@@ -48,7 +34,7 @@ export function computeStats(dataset: Dataset, inputs: StatsInputs = {}): StatsS
   const globalGap = rows.length ? mean(rows.map(row => row.gap)) : null;
   const grouped = new Map<string, Map<string, Observation[]>>();
   for (const row of rows) {
-    for (const [dim, labels] of Object.entries(dimensions(row))) {
+    for (const [dim, labels] of Object.entries(movieDimensions(row.movie, row.profile))) {
       const buckets = grouped.get(dim) ?? new Map<string, Observation[]>();
       grouped.set(dim, buckets);
       for (const value of new Set(labels)) {

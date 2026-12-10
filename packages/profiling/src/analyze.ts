@@ -1,15 +1,17 @@
 import { noul, score } from "@typesafe-ai/sdk";
-import { Insight, type Dataset, type MovieCatalogItem, type MovieEssenceProfile, type ReviewSignal, type SoulReport } from "@douban2soul/contracts";
+import { Insight, type Dataset, type MovieCatalogItem, type MovieEssenceProfile, type ReviewSignal, type ReportLanguage, type SoulReport } from "@douban2soul/contracts";
 import { AnalysisStore, hash } from "./analysis-store.js";
+import { creditedPeople, personKey } from "./crew.js";
 import { DecisionClient } from "./decision.js";
 import { allowedDimensions, tierFor, verifyNarrative, type Synthesis } from "./narrative.js";
 import { essence, essenceQuestions, movieFacts, reviewQuestions, reviewSignal } from "./signals.js";
+import { synthesisEvidence } from "./synthesis-evidence.js";
 import { profileTags } from "./statistics.js";
 import { computeStats, type SeriesCatalog } from "./index.js";
 
 const version = "profiling-v1";
 export async function analyze(dataset: Dataset, catalog: readonly MovieCatalogItem[], store: AnalysisStore,
-  decision: DecisionClient, llm: Synthesis, options: { series?: SeriesCatalog; usdPerMillionInput?: number } = {}) {
+  decision: DecisionClient, llm: Synthesis, options: { language?: ReportLanguage; series?: SeriesCatalog; usdPerMillionInput?: number } = {}) {
   if (llm.mode !== decision.mode) throw new Error("Synthesis and decision providers must use the same mode");
   const start = Date.now(), models = new Set<string>();
   let jevCalls = 0, inputTokens: number | null = 0, outputTokens: number | null = 0;
@@ -52,23 +54,16 @@ export async function analyze(dataset: Dataset, catalog: readonly MovieCatalogIt
   const stats = computeStats(dataset,{ movie_profiles: profiles, series: options.series });
   const tier = tierFor(watched.length, signals.size);
   const creator = new Map(stats.crew.filter(c => c.classification === "consistent_favorite")
-    .map(c => [JSON.stringify([c.track,c.person_id ?? c.name]),c.shrunk_lift]));
+    .map(c => [JSON.stringify([c.track,personKey(c)]),c.shrunk_lift]));
   const pairs = stats.partnerships;
   const recalled = catalog.filter(movie => !watchedIds.has(movie.movie_id)).map(movie => {
     const genreLift = movie.genres.map(g => stats.groups.genre?.[g]).filter(g => g && g.n >= 10)
       .reduce((sum,g) => sum + g.shrunk_lift,0);
-    const creditLift = movie.credits.reduce((sum,c) => {
-      if (c.role === "cast" && (c.billing_order === null || c.billing_order < 1 || c.billing_order > 3)) return sum;
-      const track = c.role === "cast" ? (movie.genres.includes("动画") ? "voice" : "lead") :
-        c.role === "writer" && movie.credits.some(d => d.role === "director" && (d.person_id ?? d.name) === (c.person_id ?? c.name)) ? "writer_director" : c.role;
-      return sum + (creator.get(JSON.stringify([track,c.person_id ?? c.name])) ?? 0);
-    },0);
-    const roleKey = (id: string | null, name: string) => id ?? "name:" + name.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ");
-    const directorKeys = new Set(movie.credits.filter(c => c.role === "director").map(c => roleKey(c.person_id,c.name)));
-    const castTrack = movie.genres.includes("动画") || movie.genres.includes("Animation") ? "voice" : "lead";
-    const partners = new Set(movie.credits.filter(c => c.role === "writer" || (c.role === "cast" &&
-      c.billing_order !== null && c.billing_order >= 1 && c.billing_order <= 3))
-      .map(c => JSON.stringify([c.role === "writer" ? "writer" : castTrack,roleKey(c.person_id,c.name)])));
+    const people = creditedPeople(movie);
+    const creditLift = people.reduce((sum, p) => sum + (creator.get(JSON.stringify([p.track,p.key])) ?? 0), 0);
+    const directorKeys = new Set(people.filter(p => p.track === "director").map(p => p.key));
+    const partners = new Set(people.filter(p => p.track !== "director")
+      .map(p => JSON.stringify([p.track === "writer_director" ? "writer" : p.track, p.key])));
     const pairLift = pairs.filter(p => directorKeys.has(p.director_key) && partners.has(JSON.stringify([p.role,p.collaborator_key])))
       .reduce((sum,p) => sum + p.shrunk_lift,0);
     return { movie, affinity: genreLift + creditLift + pairLift };
@@ -88,13 +83,13 @@ export async function analyze(dataset: Dataset, catalog: readonly MovieCatalogIt
     return { movie_id: movie.movie_id,title: movie.title,fit: Number(a.fit),affinity };
   });
   const candidates = scored.sort((a,b) => b.fit-a.fit || b.affinity-a.affinity).slice(0,8);
+  const synthesis = await llm.complete({ ...synthesisEvidence(stats, watched, profiles, signals), tier, candidates, language: options.language });
+  models.add(synthesis.model);
+  const draft = verifyNarrative(synthesis.draft,stats,dataset,candidates.map(c => c.movie_id),tier);
   const films = watched.map(({ record,movie }) => ({
     movie_id: record.movie_id,title: movie?.title ?? null,rating: record.my_rating,comment: record.my_comment,
     long_review: record.my_long_review,profile: profiles.get(record.movie_id),signal: signals.get(record.movie_id),
   }));
-  const synthesis = await llm.complete({ stats,tier,films,candidates });
-  models.add(synthesis.model);
-  const draft = verifyNarrative(synthesis.draft,stats,dataset,candidates.map(c => c.movie_id),tier);
   const filmById = new Map(films.map(f => [f.movie_id,f]));
   const insights = await decision.map(draft.insights, async card => {
     const verified = await ask({ claim: card, evidence: card.evidence_movie_ids.map(id => filmById.get(id)),

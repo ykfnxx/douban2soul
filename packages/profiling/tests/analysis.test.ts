@@ -52,6 +52,7 @@ test("rejects inaccurate metrics, unseen evidence, seen recommendations, unsuppo
   const d=dataset("A"), stats=computeStats(d);
   const card={dimension:"taste",text:"A claim",evidence_movie_ids:["1"],counterexample_ids:[],metrics:[]};
   const check=(c:object, rec:unknown[]=[])=>verifyNarrative({insights:[{...card,...c}],recommendations:rec},stats,d,["1","3"],"starter");
+  assert.doesNotThrow(()=>check({text:"偏爱 90 年代、150 分钟的电影，也关注 Top 3 主演。"}));
   assert.throws(()=>check({metrics:[{path:["watched"],value:1}]}),/inaccurate/);
   assert.throws(()=>check({metrics:[{path:["groups","genre","Drama","shrunk_lift"],value:0}]}),/Undersized/);
   assert.throws(()=>check({evidence_movie_ids:["3"]}),/Unseen/);
@@ -86,15 +87,94 @@ test("official SDK sends typed questions and retries a transient response via an
   assert.deepEqual(result.answers,{role:"film"});assert.equal(calls,2);
 });
 
-test("makes one structured synthesis call with complete Chinese comments and rejects truncation", async () => {
-  let calls=0;
-  const long="原评".repeat(4000);
-  const llm=compatibleLLM({apiKey:"fixture",baseURL:"https://example.invalid/v1",model:"fixture",fetcher:async (_url,init)=>{
-    calls++;const request=JSON.parse(String(init?.body));assert.ok(request.messages[1].content.includes(long));
-    return Response.json({model:"fixture",choices:[{finish_reason:"length",message:{content:"{}"}}]});
-  }});
-  await assert.rejects(llm.complete({tier:"starter",films:[{movie_id:"1",comment:long}],stats:computeStats(dataset("A")),candidates:[]}),/incomplete/);
-  assert.equal(calls,1);
+test("synthesizes complete personal reviews with aggregate signals, keeping raw movie facts local to card checks and archives", async t => {
+  const store = new AnalysisStore(":memory:");
+  t.after(() => store.close());
+  const d = dataset("A", 3);
+  const long = "原评".repeat(4000);
+  d.rows[0].record.my_long_review = long;
+  const catalog = d.rows.map(r => r.movie!);
+  const hot = "full third party review";
+  for (const film of catalog) film.hot_comments = [hot];
+  let verified = 0;
+  const decision = new DecisionClient("live", "fixture", async (state, questions) => {
+    const result = await mockTransport(state, questions);
+    if ("relevance" in questions) {
+      const [review] = JSON.parse(state).review;
+      Object.assign(result.answers, { relevance: review.endsWith("1") ? "film" : review.endsWith("2") ? "noise" : "unclear",
+        visuals:"positive", expression:"emotional" });
+    }
+    if ("supported" in questions) {
+      verified++;
+      assert.ok(JSON.parse(state).evidence[0].profile.evidence.some((fact: string) => fact.includes(hot)));
+    }
+    return result;
+  });
+  let calls = 0;
+  for (const language of [undefined, "en"] as const) {
+    const llm = compatibleLLM({apiKey:"fixture", baseURL:"https://example.invalid/v1", model:"fixture", fetcher:async (_url,init) => {
+      calls++;
+      const [system, user] = JSON.parse(String(init?.body)).messages;
+      assert.ok(system.content.includes(language ? "in English." : "in Simplified Chinese."));
+      const evidence = JSON.parse(user.content);
+      assert.equal(evidence.films[0].long_review, long);
+      assert.ok(!user.content.includes(hot));
+      assert.ok(!user.content.includes("A family reunites."));
+      const summary = evidence.review_signal_summary;
+      assert.deepEqual(summary.relevance, { film:1, noise:1, unclear:1 });
+      assert.equal(summary.noise_rate, 1/3);
+      assert.equal(Object.keys(summary.film_stances).length, 6);
+      assert.equal(summary.film_stances.visuals.positive, 1);
+      assert.equal(summary.film_expression.emotional, 1);
+      const draft = { insights:[{dimension:"taste", text:"90 年代", evidence_movie_ids:["1"], counterexample_ids:[], metrics:[]}], recommendations:[] };
+      return Response.json({model:"fixture", choices:[{finish_reason:"stop", message:{content:JSON.stringify(draft)}}]});
+    }});
+    const run = await analyze(d,catalog,store,decision,llm,{ language });
+    assert.ok(run.movie_profiles.every(p => p.evidence.some(f => f.includes(hot))));
+  }
+  assert.equal(calls, 2);
+  assert.equal(verified, 2);
+});
+
+test("rejects an incomplete synthesis response", async t => {
+  const store = new AnalysisStore(":memory:");
+  t.after(() => store.close());
+  const llm = compatibleLLM({apiKey:"fixture", baseURL:"https://example.invalid", model:"fixture", fetcher:async () =>
+    Response.json({model:"fixture",choices:[{finish_reason:"length",message:{content:"{}"}}]})});
+  await assert.rejects(analyze(dataset("A"),[],store,new DecisionClient("live","fixture",mockTransport),llm),/incomplete/);
+});
+
+test("recall uses the same normalized names, resolved IDs, billing and animation tracks as crew statistics", async t => {
+  const store = new AnalysisStore(":memory:");
+  t.after(() => store.close());
+  const d = dataset("A", 10);
+  const director = { name:"Jane Doe", person_id:"101", role:"director" as const, billing_order:null };
+  const writer = { ...director, name:"ＪＡＮＥ   Doe", person_id:null, role:"writer" as const };
+  const actor = { name:"Kay Li", person_id:null, role:"cast" as const, billing_order:1 };
+  for (const row of d.rows) if (row.record.my_rating === 10) row.movie!.credits = [director, writer, actor];
+  const candidates = [movie("11"), movie("12"), movie("13"), movie("14")];
+  for (const candidate of candidates) {
+    candidate.credits = [director, writer, { ...actor, name:"ＫＡＹ   Li" }, { ...actor, name:"kay li" }];
+  }
+  candidates[1].genres = ["Animation"];
+  candidates[2].genres = ["动画"];
+  candidates[3].credits = [director, writer, { ...actor, billing_order:4 }];
+  const affinities = new Map<string,number>();
+  const decision = new DecisionClient("mock","fixture",async (state, questions) => {
+    if ("fit" in questions) {
+      const fit = JSON.parse(state);
+      affinities.set(fit.movie.title, fit.creator_and_genre_affinity);
+    }
+    return mockTransport(state, questions);
+  });
+  const run = await analyze(d,candidates,store,decision,mockSynthesis);
+  const favorites = run.stats.crew.filter(c => c.classification === "consistent_favorite");
+  assert.equal(favorites.length, 3);
+  const directingAndWriting = favorites.filter(c => c.track !== "lead").reduce((sum,c) => sum+c.shrunk_lift,0);
+  const lead = favorites.find(c => c.track === "lead")!;
+  const pair = run.stats.partnerships.find(p => p.role === "lead")!;
+  assert.equal(affinities.get("Film 11"), directingAndWriting + lead.shrunk_lift + pair.shrunk_lift);
+  for (const id of ["12","13","14"]) assert.equal(affinities.get("Film "+id), directingAndWriting);
 });
 
 test("blinds two reports, samples forty films and Chinese reviews, and requires human labels and genuine model runs to pass", async t => {

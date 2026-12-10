@@ -1,5 +1,19 @@
 import type { Lift, MovieCatalogItem, MovieEssenceProfile, StatsSnapshot, UserRecord } from "@douban2soul/contracts";
 
+import { regionLabels } from "./regions.js";
+
+export function movieDimensions(movie: MovieCatalogItem, profile?: MovieEssenceProfile): Record<string, string[]> {
+  const { genres, countries, year, duration } = movie;
+  const dims: Record<string, string[]> = { genre: genres, country: countries };
+  dims.region = regionLabels(countries);
+  if (year !== null) dims.decade = [Math.floor(year / 10) * 10 + "s"];
+  if (duration !== null && duration > 0) {
+    dims.duration = [duration <= 90 ? "up_to_90" : duration <= 120 ? "91_to_120" : duration <= 150 ? "121_to_150" : "over_150"];
+  }
+  if (profile) Object.assign(dims, profileTags(profile));
+  return dims;
+}
+
 export interface Observation {
   record: UserRecord;
   movie: MovieCatalogItem;
