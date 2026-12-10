@@ -118,3 +118,11 @@ Douban2Soul/
 ## License
 
 MIT
+
+### TypeScript profiling
+
+Run `pnpm install` and `pnpm test`. To verify the two private reference exports against the legacy catalog, run `pnpm test:baselines <directory>` after building. The directory contains `solid-yang.json`, `666.json` and `cache/metadata.json`.
+
+`analyzeUser(reader, userId, { movie_profiles, series })` reads a single dataset version. Personal rating distributions include all rated watched films. Comparisons use only positive public scores with at least 100 votes. Each film counts once per group. `raw_gap` is the personal minus public score, `raw_lift` subtracts the user's global gap, and `shrunk_lift` discounts small samples (10 prior observations for film attributes, 5 for credits).
+
+The optional movie profile map supplies evidence-backed labels on six dimensions. The series map associates film IDs with a franchise or an explicitly standalone project (null). The included reference map covers the methodology's worked franchise examples. Unmapped films contribute to the unknown project count. A consistent-favorite label requires at least two known independent projects. Unknown L0 and project membership stay visible in the output.

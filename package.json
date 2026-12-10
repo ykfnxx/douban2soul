@@ -9,8 +9,9 @@
   },
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm build && pnpm --filter @douban2soul/ingestion test",
-    "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js"
+    "test": "pnpm build && pnpm -r --if-present test",
+    "catalog:import": "node packages/ingestion/dist/src/import-legacy-catalog.js",
+    "test:baselines": "node packages/profiling/tests/baselines.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
