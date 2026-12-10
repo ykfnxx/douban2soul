@@ -4,9 +4,20 @@
 *.json
 !package.json
 !package-lock.json
+!tsconfig*.json
+
+# Node dependencies and generated TypeScript output
+node_modules/
+dist/
 
 # Cache
 cache/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 __pycache__/
 *.pyc
 *.pyo
